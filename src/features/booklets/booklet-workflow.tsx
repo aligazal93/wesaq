@@ -80,6 +80,7 @@ export function AuthorityApprovals() {
 
   return (
     <div className="workflow-page approvals-workflow">
+      <div className="workflow-role"><i/><strong>دورك:</strong><span>تابع الموافقات، ووافق أو أعد الكراسة مع تعليق.</span></div>
       <section className="approval-case-card">
         <header>
           <span className="case-icon"><Image alt="" height={24} src="/assets/figma/case-file.svg" width={24} /></span>

@@ -19,6 +19,7 @@ export function ReviewSubmit() {
 
   return (
     <div className="new-booklet-page review-page">
+      <div className="scope-role-line"><i/><strong>دورك:</strong><span>تأكد من الملخص، وأرسل الكراسة لمكتب المشاريع.</span></div>
       <WizardStepper currentStep={6} />
 
       <div className="review-layout">
@@ -53,7 +54,7 @@ export function ReviewSubmit() {
       <div className="review-actions">
         <button className="button send-button" onClick={() => setStatus("sent")} type="button">إرسال إلى PMO</button>
         <button className="button button-secondary" onClick={() => setStatus("draft")} type="button">حفظ كمسودة</button>
-        <Link className="button button-secondary" href="/new-booklet/cost">رجوع</Link>
+        <Link className="button button-secondary" href="/new-booklet/booklet">رجوع</Link>
       </div>
     </div>
   );

@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 const summary = [
   ["نوع العقد", "توريد"],
@@ -19,6 +20,7 @@ const automatedReview = [
 ] as const;
 
 export function PmoReview() {
+  const router = useRouter();
   const [comment, setComment] = useState("");
   const [decision, setDecision] = useState<"idle" | "approved" | "returned">("idle");
 
@@ -29,6 +31,7 @@ export function PmoReview() {
 
   return (
     <div className="pmo-review-page">
+      <div className="workflow-role"><i/><strong>دورك:</strong><span>راجع الملخص وكشف التكرار، ثم وافق أو أعد مع تعليق.</span></div>
       <section className="pmo-case-card">
         <header>
           <span className="case-icon"><Image alt="" height={24} src="/assets/figma/case-file.svg" width={24} /></span>
@@ -55,7 +58,7 @@ export function PmoReview() {
           <h2>قرار PMO</h2>
           <p>تعليق (اختياري عند الموافقة، ومطلوب عند الإعادة)</p>
           <textarea onChange={(event) => setComment(event.target.value)} placeholder="اكتب تعليقك هنا…" value={comment} />
-          <button className="button approve-button" onClick={() => setDecision("approved")} type="button">موافقة وإرسال للمشتريات</button>
+          <button className="button approve-button" onClick={() => { setDecision("approved"); router.push("/booklets/SIM-2027-031/assignment"); }} type="button">موافقة وإرسال للمشتريات</button>
           <button className="button return-button" disabled={!comment.trim()} onClick={returnBooklet} type="button">إعادة لمدير المشروع</button>
         </aside>
       </div>

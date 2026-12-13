@@ -15,6 +15,7 @@ const costItems = [
 export function EstimatedCost() {
   return (
     <div className="new-booklet-page cost-page">
+      <div className="scope-role-line"><i/><strong>دورك:</strong><span>راجع التكلفة التقديرية اللي حسبها المساعد.</span></div>
       <WizardStepper currentStep={5} />
 
       <section className="cost-summary">
@@ -38,8 +39,8 @@ export function EstimatedCost() {
       </section>
 
       <div className="form-actions">
-        <Link className="button button-primary" href="/new-booklet/review">متابعة إلى المراجعة والإرسال</Link>
-        <Link className="button button-secondary" href="/new-booklet/scope">رجوع</Link>
+        <Link className="button button-primary" href="/new-booklet/booklet">متابعة إلى الكراسة الكاملة</Link>
+        <Link className="button button-secondary" href="/new-booklet/library">رجوع</Link>
       </div>
     </div>
   );

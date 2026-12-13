@@ -17,11 +17,11 @@ export function AppShell({
   user,
 }: AppShellProps) {
   return (
-    <div className="app-shell text-start">
+    <div className="grid min-h-screen grid-cols-[minmax(0,1fr)_260px] [direction:ltr] max-[1050px]:grid-cols-[minmax(0,1fr)_84px] max-[680px]:min-h-[100dvh] max-[680px]:grid-cols-[minmax(0,1fr)_68px]">
       <Sidebar active={activeNavigation} user={user} />
-      <div className="app-main">
+      <div className="col-start-1 row-start-1 min-w-0 [direction:rtl]">
         <Header crumb={crumb} title={title} />
-        <main className="page-content">{children}</main>
+        <main className="p-8 max-[1050px]:p-6 max-[680px]:w-full max-[680px]:min-w-0 max-[680px]:overflow-x-hidden max-[680px]:px-3 max-[680px]:pb-6 max-[680px]:pt-4">{children}</main>
       </div>
     </div>
   );
