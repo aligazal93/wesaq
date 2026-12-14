@@ -130,6 +130,9 @@ td{border-bottom:1px solid #e8eaf3;padding:14px;font-size:14px;color:#0b1033;tex
 .understanding-card dl div{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .understanding-card dt{color:var(--muted);font-size:13px}
 .understanding-card dd{margin:0;color:#0b1033;font-size:13.5px;font-weight:600;text-align:left}
+.understanding-card dl{max-height:530px;overflow:auto;padding-left:4px}.understanding-card dl div{align-items:flex-start}.understanding-card dd{max-width:190px;line-height:1.55}.conversation-pair{display:flex;flex-direction:column;gap:10px}.button-disabled{background:#dfe2eb;color:#8a90a5;pointer-events:none}
+.validation-conversation{display:flex;flex-direction:column;gap:10px}.validation-message .message-content{border:1px solid #f1d49d;background:#fff8e9}.validation-message .message-content p{color:#78520d}
+.new-booklet-reset{color:#c03945;background:#fff1f2}.new-booklet-reset:hover{background:#ffe7e9}
 .tech-note{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:#f5f6fb;color:var(--muted);font-size:12px;line-height:1.5}
 .quantity-summary{display:flex;align-items:center;justify-content:space-between;gap:20px}
 .quantity-summary h1{margin:0;color:var(--text);font-size:22px}
