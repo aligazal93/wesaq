@@ -17,7 +17,11 @@ export function ProjectDetailsForm() {
   useEffect(() => { setDraft(loadProjectDraft()); setLoaded(true); }, []);
 
   function update<K extends keyof ProjectDraft>(key: K, value: ProjectDraft[K]) {
-    setDraft((current) => ({ ...current, [key]: value })); setSaved(false);
+    setDraft((current) => ({ ...current, [key]: value }));
+    window.localStorage.removeItem("wesaq:new-booklet-quantities");
+    window.localStorage.removeItem("wesaq:new-booklet-scope");
+    window.localStorage.removeItem("wesaq:new-booklet-cost");
+    setSaved(false);
   }
   function save() { saveProjectDraft(draft); setSaved(true); window.setTimeout(() => setSaved(false), 1800); }
   function continueToQuestions() { saveProjectDraft(draft); router.push("/new-booklet/questions"); }
@@ -39,7 +43,6 @@ export function ProjectDetailsForm() {
           <header className="form-heading"><h1>بيانات المشروع</h1><p>اكتب البيانات المتاحة حاليًا، ويمكنك استكمال الباقي في أي وقت.</p></header>
           <div className="fields-row">
             <FormField label="اسم المنافسة"><input value={draft.projectName} onChange={(e) => update("projectName", e.target.value)} placeholder="مثال: تجهيز قاعة التدريب ومركز العمليات" /></FormField>
-            <FormField label="اسم الجهة"><input value={draft.organizationName} onChange={(e) => update("organizationName", e.target.value)} placeholder="مثال: أمانة منطقة الرياض" /></FormField>
           </div>
           <div className="fields-row">
             <FormField label="الإدارة الطالبة"><select value={draft.department} onChange={(e) => update("department", e.target.value)}><option value="">اختاري الإدارة</option><option>إدارة المشاريع</option><option>إدارة تقنية المعلومات</option><option>إدارة التشغيل</option><option>إدارة المشتريات</option></select></FormField>

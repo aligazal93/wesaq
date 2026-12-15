@@ -3,11 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { emptyProjectDraft, loadProjectDraft, ProjectDraft } from "./booklet-draft";
+import { AssistantAnswer, emptyProjectDraft, loadAssistantAnswers, loadProjectDraft, ProjectDraft, saveAssistantAnswers } from "./booklet-draft";
 import { WizardStepper } from "./wizard-stepper";
 
 type Question = { id: string; text: string; replies?: string[]; field: string };
-type Answer = { question: string; value: string };
 type ValidationFeedback = { input: string; message: string; canSkip: boolean };
 
 const vagueAnswers = ["اي حاجة", "أي حاجة", "اي حاجه", "أي حاجه", "اي كلام", "أي كلام", "مش مهم", "براحتك", "كيفك", "بردو", "بيبي"];
@@ -51,11 +50,11 @@ function buildQuestions(project: ProjectDraft): Question[] {
 export function AssistantQuestions() {
   const [project, setProject] = useState<ProjectDraft>(emptyProjectDraft);
   const [loaded, setLoaded] = useState(false);
-  const [answers, setAnswers] = useState<Answer[]>([]);
+  const [answers, setAnswers] = useState<AssistantAnswer[]>([]);
   const [draft, setDraft] = useState("");
   const [feedback, setFeedback] = useState<ValidationFeedback | null>(null);
 
-  useEffect(() => { setProject(loadProjectDraft()); setLoaded(true); }, []);
+  useEffect(() => { setProject(loadProjectDraft()); setAnswers(loadAssistantAnswers()); setLoaded(true); }, []);
   const questions = useMemo(() => buildQuestions(project), [project]);
   const currentQuestion = questions[answers.length];
   const completed = !currentQuestion;
@@ -69,13 +68,21 @@ export function AssistantQuestions() {
       setDraft("");
       return;
     }
-    setAnswers((current) => [...current, { question: currentQuestion.field, value: text }]);
+    setAnswers((current) => {
+      const next = [...current, { question: currentQuestion.field, value: text }];
+      saveAssistantAnswers(next);
+      return next;
+    });
     setFeedback(null);
     setDraft("");
   }
   function skipQuestion() {
     if (!currentQuestion) return;
-    setAnswers((current) => [...current, { question: currentQuestion.field, value: "غير محدد — يحتاج مراجعة" }]);
+    setAnswers((current) => {
+      const next = [...current, { question: currentQuestion.field, value: "غير محدد — يحتاج مراجعة" }];
+      saveAssistantAnswers(next);
+      return next;
+    });
     setFeedback(null);
   }
   function sendMessage(event: FormEvent) { event.preventDefault(); answer(draft); }

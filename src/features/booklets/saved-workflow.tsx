@@ -1,0 +1,85 @@
+"use client";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { SavedBooklet, SavedBookletStage, loadSavedBooklet, updateBooklet } from "./saved-booklets";
+const money=new Intl.NumberFormat("ar-SA",{maximumFractionDigits:0});
+const staff=[["أمل الشمري","خدمات","متاح","3"],["ماجد الشهري","أثاث ومستلزمات","متاح","3"],["عبدالله السالم","توريد تقني","متاح","4"],["هيفاء الزهراني","خدمات","في إجازة","1"],["تركي العنزي","توريد تقني","في إجازة","2"],["ريم الدوسري","توريد تقني","متاح","2"],["لمي الغامدي","أعمال","متاح","5"],["خالد المطيري","خدمات","متاح","6"]];
+export function SavedWorkflow({id,stage}:{id:string;stage:SavedBookletStage}){
+ const router=useRouter();
+ const [booklet,setBooklet]=useState<SavedBooklet|null>(null);
+ const [comment,setComment]=useState("");
+ const [selected,setSelected]=useState("ريم الدوسري");
+ const [mechanisms,setMechanisms]=useState([true,true,false,false,false]);
+ const [analysisLoading,setAnalysisLoading]=useState(false);
+ const [analysisError,setAnalysisError]=useState("");
+
+ useEffect(()=>{
+  const saved=loadSavedBooklet(id);
+  setBooklet(saved);
+  if(saved?.stage==="approved"&&stage==="authority") router.replace(`/tracking?booklet=${encodeURIComponent(id)}`);
+ },[id,router,stage]);
+
+ async function generateAnalysis(current:SavedBooklet){
+  setAnalysisLoading(true); setAnalysisError("");
+  try{
+   const response=await fetch("/api/ai/workflow-review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({booklet:current})});
+   if(!response.ok) throw new Error("تعذر تحليل بيانات الكراسة");
+   const workflowAnalysis=await response.json() as SavedBooklet["workflowAnalysis"];
+   if(!workflowAnalysis) throw new Error("لم يرجع التحليل بيانات صالحة");
+   const saved=updateBooklet(id,{workflowAnalysis}); if(saved)setBooklet(saved);
+  }catch(error){setAnalysisError(error instanceof Error?error.message:"تعذر تحليل بيانات الكراسة");}
+  finally{setAnalysisLoading(false);}
+ }
+
+ useEffect(()=>{
+  if(stage!=="authority"||!booklet||booklet.workflowAnalysis||analysisLoading)return;
+  void generateAnalysis(booklet);
+ // The booklet id and saved analysis are the only values that should trigger generation.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[stage,booklet?.id,booklet?.workflowAnalysis]);
+
+ if(!booklet)return <section className="workflow-card"><h1>جارٍ تحميل الكراسة…</h1><p>إذا لم تظهر البيانات، ارجع إلى كراساتي واختر الكراسة مرة أخرى.</p><Link className="button button-secondary" href="/booklets">العودة إلى كراساتي</Link></section>;
+ function move(next:SavedBookletStage,path:string,extra:Partial<SavedBooklet>={}){const saved=updateBooklet(id,{stage:next,...extra});if(saved)setBooklet(saved);router.push(`/booklets/${id}/${path}`)}
+ function acceptRate(){
+  const analysis=booklet?.workflowAnalysis;
+  if(!analysis)return;
+  const approvedAt=new Date().toISOString();
+  const saved=updateBooklet(id,{stage:"approved",acceptedTargetRate:analysis.targetRate,approvedAt});
+  if(saved)setBooklet(saved);
+  router.push(`/tracking?booklet=${encodeURIComponent(id)}`);
+ }
+ return <div className="saved-workflow"><div className="workflow-role"><i/><strong>دورك:</strong><span>{stage==="pmo"?"راجع الملخص وكشف التكرار، ثم وافق أو أعد مع تعليق.":stage==="assignment"?"اختر الموظف المناسب، وأسند له الكراسة.":stage==="procurement"?"اعتمد آلية المحتوى المحلي، وقرر الإرسال أو الإعادة.":"تابع الموافقات، ووافق أو أعد الكراسة مع تعليق."}</span></div><DynamicCase booklet={booklet} waiting={stage==="pmo"?"بانتظار: مكتب إدارة المشاريع (PMO)":stage==="assignment"?"بانتظار: مدير إدارة المشتريات":stage==="procurement"?"بانتظار: موظف المشتريات":stage==="authority"?"بانتظار: هيئة كفاءة الإنفاق والمشروعات الحكومية":"قيد المعالجة"}/>
+ {stage==="pmo"&&<div className="pmo-review-layout"><div className="pmo-insights"><section className="duplicate-card"><header><h2>✦ كشف التكرار</h2><span>تشابه مبدئي</span></header><p>حلّل المساعد اسم المنافسة والموقع والأصناف. راجع النتائج قبل الاعتماد أو الدمج.</p><dl><div><dt>البنود الحالية</dt><dd>{booklet.quantities.length} بندًا</dd></div><div><dt>الموقع</dt><dd>{booklet.project.location||"غير محدد"}</dd></div><div><dt>النتيجة</dt><dd>لا يوجد تعارض مؤكد</dd></div></dl></section><section className="workflow-card"><h2>ملاحظة المراجعة <small>(مطلوبة عند الإعادة)</small></h2><textarea value={comment} onChange={e=>setComment(e.target.value)} placeholder="اكتب تعليق المراجعة…"/></section><div className="workflow-actions"><button className="button send-button" onClick={()=>move("assignment","assignment")}>موافقة وإرسال للمشتريات</button><button className="button return-button" disabled={!comment.trim()} onClick={()=>move("returned","review")}>إعادة لمدير المشروع</button></div></div><SmartSummary booklet={booklet}/></div>}
+ {stage==="assignment"&&<div className="procurement-stage"><section className="value-routing"><h2>التوجيه حسب القيمة</h2><p>التكلفة التقديرية {money.format(booklet.total)} ريال</p><span>{booklet.total>=25000000?"عالية القيمة: تمر بسلسلة الموافقات والهيئة":"تتبع مسار الموافقات الداخلي"}</span></section><section className="staff-section"><h2>إسناد الكراسة لموظف</h2><p>الترتيب حسب التوفر ثم الأحمال، مع مراعاة التخصص ونوع العقد.</p><div className="staff-grid">{staff.map(([name,role,status,count],i)=>{const unavailable=status!=="متاح";return <article className={`${selected===name?"selected":""} ${unavailable?"unavailable":""}`} key={name}><span className="staff-avatar">{i%3===0?"م":"ع"}</span>{name==="ريم الدوسري"&&<em>مقترح</em>}<h3>{name}</h3><p>{role}</p><strong>{status}</strong><small>المنافسات الحالية <b>{count}</b></small><div className="load"><i style={{width:`${Number(count)*15}%`}}/></div><button disabled={unavailable} onClick={()=>setSelected(name)}>{unavailable?"غير متاح":"إسناد"}</button></article>})}</div></section><div className="stage-actions"><button className="button send-button" onClick={()=>move("procurement","procurement",{assignedTo:selected})}>متابعة مع {selected}</button></div></div>}
+ {stage==="procurement"&&<div className="procurement-review-layout"><section className="mechanism-card"><header><div><span className="staff-avatar">م</span><p>الموظف المسند<strong>{booklet.assignedTo||"ريم الدوسري"}</strong><small>توريد تقني · متاح</small></p></div></header><h2>آلية المحتوى المحلي</h2><p>توصية النظام: <strong>القائمة الإلزامية + التفضيل السعري للمنتج الوطني</strong></p>{["القائمة الإلزامية","التفضيل السعري للمنتج الوطني (10%)","تفضيل المنشآت الصغيرة والمتوسطة","وزن المحتوى المحلي في التقييم المالي","الحد الأدنى للمحتوى المحلي"].map((label,i)=><button className={mechanisms[i]?"checked":""} onClick={()=>setMechanisms(v=>v.map((x,j)=>j===i?!x:x))} key={label}><i>{mechanisms[i]?"✓":""}</i><strong>{label}</strong><small>{i<2?"تنطبق على عقد التوريد":"مشروطة"}</small></button>)}<div className="attachment-note"><strong>الملاحق المطلوبة</strong><span>✓ القائمة الإلزامية</span><span>✓ آلية التفضيل السعري</span></div><button className="button button-primary" onClick={()=>move("authority","approvals")}>اعتماد الآلية</button></section><aside className="employee-decision"><h2>قرار الموظف</h2><p>راجع التوصية والملاحق ثم اعتمد الإرسال.</p><textarea value={comment} onChange={e=>setComment(e.target.value)} placeholder="اكتب ملاحظاتك…"/><button className="button send-button" onClick={()=>move("authority","approvals")}>اعتماد وإرسال لسلسلة الموافقات والهيئة</button><button className="button return-button" disabled={!comment.trim()} onClick={()=>move("returned","review")}>إعادة لمدير المشروع</button></aside></div>}
+ {stage==="authority"&&<AuthorityView analysisError={analysisError} analysisLoading={analysisLoading} booklet={booklet} onAccept={acceptRate} onRetry={()=>void generateAnalysis(booklet)}/>}</div>}
+
+function DynamicCase({booklet,waiting}:{booklet:SavedBooklet;waiting:string}){const metadata=[booklet.project.department,booklet.project.sector,booklet.id].filter(Boolean).join(" · ");return <section className="stage-case"><header><span className="case-icon"><Image alt="" height={24} src="/assets/figma/case-file.svg" width={24}/></span><div><h1>{booklet.project.projectName||"كراسة جديدة"}</h1><p>{metadata}</p></div><Link className="button button-secondary" href={`/booklets/${booklet.id}/file`}>عرض ملف الكراسة</Link></header><div className="stage-summary"><article><span>نوع العقد</span><strong>{booklet.project.contractType}</strong></article><article><span>التكلفة التقديرية</span><strong>{money.format(booklet.total)} ريال</strong></article><article><span>المسار</span><strong>{booklet.total>=25000000?"عالية القيمة · تمر بالهيئة":"مسار داخلي"}</strong></article><article><span>البنود</span><strong>{booklet.quantities.length}</strong></article></div><footer><i/><strong>{waiting}</strong></footer></section>}
+function SmartSummary({booklet}:{booklet:SavedBooklet}){return <aside className="smart-summary-card"><header><span>✦ أعدّه المساعد</span><h2>الملخص الذكي</h2></header><p>{booklet.scope.sections.length} أقسام جاهزة للمراجعة</p><dl><div><dt>الهدف</dt><dd>{booklet.project.needDescription}</dd></div><div><dt>النوع والقيمة</dt><dd>{booklet.project.contractType} · {money.format(booklet.total)} ريال</dd></div><div><dt>المدة والموقع</dt><dd>{booklet.project.duration||"غير محددة"} · {booklet.project.location||"غير محدد"}</dd></div><div><dt>جدول الكميات</dt><dd>{booklet.quantities.length} بندًا</dd></div></dl><h3>الفحص التلقائي</h3><ul><li>✓ الأقسام الأساسية موجودة</li><li>✓ بيانات الكميات محفوظة</li>{booklet.scope.warnings.map(w=><li className="warn" key={w}>! {w}</li>)}</ul></aside>}
+function AuthorityView({analysisError,analysisLoading,booklet,onAccept,onRetry}:{analysisError:string;analysisLoading:boolean;booklet:SavedBooklet;onAccept:()=>void;onRetry:()=>void}){
+ const analysis=booklet.workflowAnalysis;
+ return <>
+  <section className="workflow-card approval-chain-card"><h2>سلسلة الموافقات</h2><div className="approval-chain"><div className="approval-step"><strong>رئيس الإدارة</strong><small>اكتملت المراجعة</small></div><span>←</span><div className="approval-step"><strong>رئيس القطاع</strong><small>اكتملت المراجعة</small></div><span>←</span><div className="approval-step"><strong>المدير التنفيذي</strong><small>اكتملت المراجعة</small></div><span>←</span><div className="approval-step current"><strong>هيئة كفاءة الإنفاق</strong><small>بانتظار قرار الجهة</small></div></div></section>
+  <div className="authority-layout">
+   <section className="workflow-card authority-file">
+    <h2>ملف الإرسال للهيئة</h2>
+    <p>{analysis?.summary||"يجري تحليل بيانات الكراسة المدخلة…"}</p>
+    <ul className="check-list">{analysis?.checks.map((check)=><li className={`analysis-check-${check.status}`} key={check.label}><strong>{check.label}</strong><span>{check.detail}</span></li>)}</ul>
+    <h3>المرفقات المستخرجة من الكراسة</h3>
+    <div className="attachment"><strong>ملف الكراسة ({booklet.id}).pdf</strong><span>{booklet.scope.sections.length} أقسام</span></div>
+    <div className="attachment"><strong>جدول الكميات.csv</strong><span>{booklet.quantities.length} بند</span></div>
+    {analysis?.risks.length?<><h3>نقاط تحتاج انتباهًا</h3><ul className="authority-risks">{analysis.risks.map((risk)=><li key={risk}>{risk}</li>)}</ul></>:null}
+   </section>
+   <aside className="workflow-card authority-status">
+    <h2>حالة الطلب لدى الهيئة</h2>
+    <ol><li className="done">استلام بيانات الكراسة</li><li className={analysis?"done":"current"}>{analysis?"تم التحليل الذكي":"يجري التحليل الذكي"}</li><li className={analysis?"current":""}>بانتظار قبول الجهة</li><li>الاعتماد في لوحة المتابعة</li></ol>
+    {analysisLoading?<div className="ai-analysis-state"><strong>جارٍ تحليل بيانات الكراسة…</strong><span>يتم احتساب النسبة من المدخلات الفعلية.</span></div>:null}
+    {analysisError?<div className="ai-analysis-state error"><strong>{analysisError}</strong><button className="button button-secondary" onClick={onRetry} type="button">إعادة التحليل</button></div>:null}
+    {analysis?<><div className="target-rate"><span>النسبة المستهدفة المقترحة من التحليل</span><strong>{analysis.targetRate}%</strong><small>{analysis.targetRateBasis}</small></div><div className="analysis-meta"><span>اكتمال الملف: {analysis.completenessScore}%</span><span>الثقة: {analysis.confidence==="high"?"مرتفعة":analysis.confidence==="medium"?"متوسطة":"منخفضة"}</span><span>{analysis.mode==="ai"?"مولّد بواسطة AI":"تحليل احتياطي من البيانات"}</span></div>{analysis.note?<p className="analysis-note">{analysis.note}</p>:null}</>:null}
+    <button className="button send-button" disabled={!analysis||analysisLoading} onClick={onAccept} type="button">قبول النسبة ونقلها للمتابعة</button>
+   </aside>
+  </div>
+ </>;
+}

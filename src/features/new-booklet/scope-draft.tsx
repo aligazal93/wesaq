@@ -1,30 +1,39 @@
 "use client";
-
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { loadAssistantAnswers, loadProjectDraft } from "./booklet-draft";
+import { QuantityItem } from "./quantity-data";
+import { ScopeResult, ScopeSection } from "./scope-data";
 import { WizardStepper } from "./wizard-stepper";
 
-const sections = [
-  ["١. وصف المشروع", "توريد وتركيب وتشغيل تجهيزات قاعة تدريب تتسع لأربعين متدربًا، ومركز عمليات مصغّر يضم خوادم وتجهيزات شبكة وكاميرات مراقبة، وفق المواصفات الواردة في جدول الكميات."],
-  ["٢. نطاق الأعمال", "يلتزم المتعاقد بتوريد جميع البنود الواردة في جدول الكميات بالكميات المحددة، وتركيبها في المواقع التي تحددها الجهة، وربطها بالشبكة القائمة، واختبارها قبل التسليم."],
-  ["٣. المخرجات", "قاعة تدريب مجهزة بالكامل وجاهزة للتشغيل، ومركز عمليات يعمل بكامل طاقته، ومحضر استلام موقّع من الطرفين، وأدلة تشغيل باللغة العربية."],
-  ["٤. التركيب والتشغيل والتدريب", "يقدّم المتعاقد تدريبًا للمستخدمين والفنيين على تشغيل التجهيزات وصيانتها الأولية، خلال مدة التنفيذ البالغة ستة أشهر من تاريخ تسليم الموقع."],
-  ["٥. الضمان والدعم الفني", "ضمان شامل لمدة سنتين من تاريخ الاستلام الابتدائي، يشمل قطع الغيار والصيانة الوقائية، مع دعم فني خلال ساعات العمل الرسمية."],
-];
-
+const SCOPE_KEY = "wesaq:new-booklet-scope";
 export function ScopeDraft() {
-  const [mode, setMode] = useState("");
+  const [result, setResult] = useState<ScopeResult>({ sections: [], checks: [], warnings: [], mode: "rules" });
+  const [loading, setLoading] = useState(true); const [message, setMessage] = useState("");
+  async function generate(force = false) {
+    setLoading(true); setMessage("");
+    try {
+      const saved = !force && localStorage.getItem(SCOPE_KEY); if (saved) { setResult(JSON.parse(saved)); setLoading(false); return; }
+      const quantities = JSON.parse(localStorage.getItem("wesaq:new-booklet-quantities") || "[]") as QuantityItem[];
+      const response = await fetch("/api/ai/scope", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project: loadProjectDraft(), answers: loadAssistantAnswers(), quantities }) });
+      const data = await response.json() as ScopeResult; setResult(data); localStorage.setItem(SCOPE_KEY, JSON.stringify(data)); setMessage(data.note || "تمت صياغة النطاق من بيانات المشروع وجدول الكميات المعتمد.");
+    } catch { setMessage("تعذر إنشاء نطاق العمل. حاول مرة أخرى."); } finally { setLoading(false); }
+  }
+  useEffect(() => { void generate(); }, []);
+  function persist(next: ScopeResult) { setResult(next); localStorage.setItem(SCOPE_KEY, JSON.stringify(next)); }
+  function edit(id: string, content: string) { persist({ ...result, sections: result.sections.map((row) => row.id === id ? { ...row, content, status: "ready" } : row) }); }
+  function remove(id: string) { if (confirm("هل تريد حذف هذا القسم؟")) persist({ ...result, sections: result.sections.filter((row) => row.id !== id) }); }
+  function add() { const row: ScopeSection = { id: crypto.randomUUID(), title: "قسم جديد", content: "", status: "needs-review" }; persist({ ...result, sections: [...result.sections, row] }); }
   return <div className="new-booklet-page figma-scope-draft">
-    <div className="scope-role-line"><i/><strong>دورك:</strong><span>راجع مسودة نطاق العمل، وعدّل اللي تحتاجه.</span></div>
-    <WizardStepper currentStep={4}/>
+    <div className="scope-role-line"><i/><strong>دورك:</strong><span>راجع مسودة نطاق العمل، وعدّل أو احذف أي قسم قبل الاعتماد.</span></div>
+    <WizardStepper currentStep={4}/>{message && <div className="quantity-ai-notice">✦ {message}</div>}
     <div className="figma-scope-layout">
-      <article className="figma-scope-document">
-        <header><h1>نطاق العمل</h1><span>صاغه المساعد · قابل للتعديل</span></header>
-        {sections.map(([title,text]) => <section key={title}><h2>{title}</h2><p contentEditable suppressContentEditableWarning>{text}</p></section>)}
-        {mode === "criteria" && <p className="added-criteria">معيار القبول: اجتياز اختبار التشغيل والتسليم دون ملاحظات جوهرية.</p>}
+      <article className="figma-scope-document"><header><h1>نطاق العمل المفصل</h1><span>صاغه المساعد · قابل للتعديل</span></header>
+        {loading ? <div className="quantity-loading">جارٍ تحليل المشروع وجدول الكميات وصياغة النطاق…</div> : result.sections.map((row, index) => <section key={row.id} className={row.status === "needs-review" ? "scope-needs-review" : ""}><div className="scope-section-heading"><h2>{index + 1}. {row.title}</h2><div><span>{row.status === "ready" ? "مكتمل" : "يحتاج مراجعة"}</span><button type="button" onClick={() => remove(row.id)}>حذف</button></div></div><textarea value={row.content} onChange={(event) => edit(row.id, event.target.value)} aria-label={row.title}/></section>)}
+        {!loading && <button className="button button-secondary scope-add-section" onClick={add} type="button">+ إضافة قسم</button>}
       </article>
-      <aside className="figma-writing-tools"><h2>تحسين الصياغة</h2><div><button onClick={() => setMode("short")}>أقصر</button><button onClick={() => setMode("formal")}>أكثر رسمية</button><button onClick={() => setMode("criteria")}>أضف معايير القبول</button></div><h3>تحقق المساعد</h3><ul><li>✓ لا يذكر علامات تجارية أو موردين بعينهم</li><li>✓ المدة متوافقة مع إجاباتك: 6 أشهر</li><li>✓ الضمان والدعم الفني مذكوران</li><li className="warn">! أضف معايير قبول للتركيب والتشغيل</li></ul><p>المرجع: نموذج كراسة وزارة المالية، القسم السابع (نطاق العمل المفصل)</p></aside>
+      <aside className="figma-writing-tools"><h2>فحص المساعد</h2><ul>{result.checks.map((item) => <li key={item}>✓ {item}</li>)}{result.warnings.map((item) => <li className="warn" key={item}>! {item}</li>)}</ul><button type="button" onClick={() => void generate(true)}>✦ إعادة التوليد بالـAI</button><p>تمت مواءمة الأقسام مع نموذج الكراسة: نطاق المشروع، برنامج العمل، الموقع، التدريب، جدول الكميات، المواصفات، الجودة والسلامة.</p></aside>
     </div>
-    <div className="form-actions"><Link className="button button-primary" href="/new-booklet/library">متابعة إلى مكتبة البنود</Link><Link className="button button-secondary" href="/new-booklet/quantities">رجوع</Link></div>
+    <div className="form-actions"><Link className="button button-primary" href="/new-booklet/cost">متابعة إلى التكلفة التقديرية</Link><Link className="button button-secondary" href="/new-booklet/quantities">رجوع</Link></div>
   </div>;
 }

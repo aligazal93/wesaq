@@ -1,0 +1,2 @@
+import { AppShell } from "@/components/layout/app-shell"; import { SavedWorkflow } from "@/features/booklets/saved-workflow";
+export default function Page({params}:{params:{id:string}}){return <AppShell activeNavigation="booklets" crumb={`وَسَاق / كراساتي / ${params.id}`} title="مراجعة ذكية" user={{name:"سعد العتيبي",role:"مكتب إدارة المشاريع"}}><SavedWorkflow id={params.id} stage="pmo"/></AppShell>}

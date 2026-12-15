@@ -1,91 +1,94 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { loadAssistantAnswers, loadProjectDraft } from "./booklet-draft";
+import { QuantityGenerationResult, QuantityItem } from "./quantity-data";
 import { WizardStepper } from "./wizard-stepper";
 
-type QuantityItem = {
-  id: number;
-  item: string;
-  quantity: string;
-  code: string;
-  mandatoryItem: string;
-  status: "matched" | "corrected" | "confirm" | "unlisted" | "not-applicable";
-};
+const QUANTITIES_KEY = "wesaq:new-booklet-quantities";
+const statusLabels = { suggested: "مقترح", confirmed: "تمت مراجعته", "needs-review": "يحتاج مراجعتك" } as const;
 
-const initialItems: QuantityItem[] = [
-  { id: 1, item: "شاشات عرض تفاعلية للقاعة", quantity: "6 شاشة", code: "2161", mandatoryItem: "شاشات عرض", status: "matched" },
-  { id: 2, item: "أجهزة حاسب مكتبي للمتدربين", quantity: "40 جهاز", code: "2804", mandatoryItem: "أجهزة الحاسب المكتبي", status: "matched" },
-  { id: 3, item: "خوادم لمركز العمليات", quantity: "10 جهاز", code: "2810", mandatoryItem: "خادم الحاسوب", status: "corrected" },
-  { id: 4, item: "موجهات شبكة لربط القاعات", quantity: "8 جهاز", code: "2811", mandatoryItem: "موجهات الشبكة", status: "matched" },
-  { id: 5, item: "كاميرات مراقبة لمداخل المبنى", quantity: "24 كاميرا", code: "2817", mandatoryItem: "كاميرات المراقبة", status: "corrected" },
-  { id: 6, item: "لوحات تفاعلية متعددة اللمس", quantity: "4 لوحة", code: "—", mandatoryItem: "أكثر من احتمال", status: "confirm" },
-  { id: 7, item: "طاولات تدريب قابلة للطي", quantity: "20 طاولة", code: "—", mandatoryItem: "غير مدرج", status: "unlisted" },
-  { id: 8, item: "خدمات تركيب وتشغيل وتدريب", quantity: "1 بند", code: "—", mandatoryItem: "خدمة", status: "not-applicable" },
-];
-
-const statusLabels: Record<QuantityItem["status"], string> = {
-  matched: "مدرج",
-  corrected: "صُحّح الرمز",
-  confirm: "يحتاج تأكيدك",
-  unlisted: "غير مدرج",
-  "not-applicable": "لا ينطبق",
-};
+function blankItem(): QuantityItem {
+  return { id: crypto.randomUUID(), item: "", quantity: "", unit: "وحدة", specifications: "", source: "إضافة الموظف", status: "needs-review" };
+}
 
 export function QuantityTable() {
-  const [items, setItems] = useState(initialItems);
-  const [resolution, setResolution] = useState("");
+  const [items, setItems] = useState<QuantityItem[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState("");
 
-  function resolveAmbiguous(code: string, item: string, value: string) {
-    setResolution(value);
-    setItems((current) => current.map((row) => row.id === 6 ? { ...row, code, mandatoryItem: item, status: code === "—" ? "unlisted" : "matched" } : row));
+  async function generate(force = false) {
+    setLoading(true); setNotice("");
+    try {
+      if (!force) {
+        const saved = window.localStorage.getItem(QUANTITIES_KEY);
+        if (saved) { setItems(JSON.parse(saved) as QuantityItem[]); setLoading(false); return; }
+      }
+      const response = await fetch("/api/ai/quantities", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project: loadProjectDraft(), answers: loadAssistantAnswers() }),
+      });
+      if (!response.ok) throw new Error("تعذر إنشاء جدول الكميات");
+      const result = await response.json() as QuantityGenerationResult;
+      setItems(result.items);
+      window.localStorage.setItem(QUANTITIES_KEY, JSON.stringify(result.items));
+      setNotice(result.note || (result.mode === "ai" ? "تم إنشاء الجدول بالذكاء الاصطناعي من بيانات المشروع وإجاباتك." : "تم إنشاء مسودة أولية من إجاباتك."));
+    } catch {
+      setNotice("تعذر إنشاء الجدول الآن. يمكنك إضافة البنود يدويًا أو المحاولة مرة أخرى.");
+    } finally { setLoading(false); }
+  }
+
+  useEffect(() => { void generate(); }, []);
+
+  function persist(next: QuantityItem[]) {
+    setItems(next); window.localStorage.setItem(QUANTITIES_KEY, JSON.stringify(next));
+    window.localStorage.removeItem("wesaq:new-booklet-scope");
+    window.localStorage.removeItem("wesaq:new-booklet-cost");
+  }
+  function update(id: string, field: keyof QuantityItem, value: string) {
+    persist(items.map((row) => row.id === id ? { ...row, [field]: value, status: "confirmed" } : row));
+  }
+  function remove(id: string) {
+    if (!window.confirm("هل تريد حذف هذا البند من جدول الكميات؟")) return;
+    persist(items.filter((row) => row.id !== id));
+  }
+  function add() {
+    const row = blankItem(); persist([...items, row]); setEditingId(row.id);
   }
 
   return (
     <div className="new-booklet-page quantities-page">
       <WizardStepper currentStep={3} />
-
       <header className="quantity-summary">
-        <h1>جدول الكميات المقترح</h1>
-        <div>
-          <span className="summary-pill total">14 بندًا</span>
-          <span className="summary-pill success">6 مدرجة في القائمة الإلزامية</span>
-          <span className="summary-pill warning">2 تصحيح رمز</span>
-          <span className="summary-pill danger">1 يحتاج تأكيدك</span>
-        </div>
+        <div><h1>جدول الكميات المقترح</h1><p>تم بناؤه من بيانات المشروع وإجابات المساعد، ويمكنك تعديل أي بند أو حذفه.</p></div>
+        <div><span className="summary-pill total">{items.length} بندًا</span><span className="summary-pill danger">{items.filter((row) => row.status === "needs-review").length} يحتاج مراجعتك</span></div>
       </header>
 
-      <section className="quantity-card">
-        <div className="quantity-table-wrap">
-          <table className="quantity-table">
-            <thead><tr><th>#</th><th>البند</th><th>الكمية</th><th>رمز اعتماد</th><th>المنتج في القائمة الإلزامية</th><th>الحالة</th></tr></thead>
-            <tbody>
-              {items.map((row) => (
-                <tr className={`quantity-row row-${row.status}`} key={row.id}>
-                  <td>{row.id}</td><td>{row.item}</td><td>{row.quantity}</td><td className="code-cell">{row.code}</td>
-                  <td>{row.mandatoryItem}</td><td><span className={`quantity-status ${row.status}`}>{statusLabels[row.status]}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="meaning-match">
-          <div className="meaning-heading"><strong>هل تقصد؟ — البند 6: لوحات تفاعلية متعددة اللمس</strong><span>مطابقة بالمعنى</span></div>
-          <div className="meaning-options">
-            <button className={resolution === "2161" ? "selected" : ""} onClick={() => resolveAmbiguous("2161", "شاشات عرض", "2161")} type="button">2161 · شاشات عرض</button>
-            <button className={resolution === "3221" ? "selected" : ""} onClick={() => resolveAmbiguous("3221", "ألواح الكتابة الإلكترونية", "3221")} type="button">3221 · ألواح الكتابة الإلكترونية</button>
-            <button className={resolution === "none" ? "selected" : ""} onClick={() => resolveAmbiguous("—", "غير مدرج", "none")} type="button">ليس منها — غير مدرج</button>
-          </div>
-        </div>
-
-        <div className="quantity-add"><button className="button button-secondary" type="button">+ إضافة بند</button></div>
-      </section>
-
-      <div className="form-actions">
-        <Link className="button button-primary" href="/new-booklet/scope">متابعة إلى نطاق العمل</Link>
-        <Link className="button button-secondary" href="/new-booklet/questions">رجوع</Link>
-      </div>
+      {notice && <div className="quantity-ai-notice">✦ {notice}</div>}
+      {loading ? <section className="quantity-card quantity-loading">جارٍ تحليل الإجابات وإنشاء جدول الكميات…</section> : (
+        <section className="quantity-card">
+          <div className="quantity-table-wrap"><table className="quantity-table editable-quantity-table">
+            <thead><tr><th>#</th><th>البند</th><th>الكمية</th><th>الوحدة</th><th>المواصفات المختصرة</th><th>الحالة</th><th>الإجراءات</th></tr></thead>
+            <tbody>{items.map((row, index) => {
+              const editing = editingId === row.id;
+              return <tr className={`quantity-row row-${row.status}`} key={row.id}>
+                <td>{index + 1}</td>
+                <td>{editing ? <input aria-label="اسم البند" value={row.item} onChange={(event) => update(row.id, "item", event.target.value)} /> : row.item}</td>
+                <td>{editing ? <input aria-label="الكمية" inputMode="numeric" value={row.quantity} onChange={(event) => update(row.id, "quantity", event.target.value)} /> : row.quantity || "—"}</td>
+                <td>{editing ? <input aria-label="الوحدة" value={row.unit} onChange={(event) => update(row.id, "unit", event.target.value)} /> : row.unit}</td>
+                <td>{editing ? <textarea aria-label="المواصفات" value={row.specifications} onChange={(event) => update(row.id, "specifications", event.target.value)} /> : row.specifications || "—"}<small className="quantity-source">المصدر: {row.source}</small></td>
+                <td><span className={`quantity-status ${row.status}`}>{statusLabels[row.status]}</span></td>
+                <td><div className="quantity-row-actions"><button type="button" onClick={() => setEditingId(editing ? null : row.id)}>{editing ? "حفظ" : "تعديل"}</button><button className="delete" type="button" onClick={() => remove(row.id)}>حذف</button></div></td>
+              </tr>;
+            })}</tbody>
+          </table></div>
+          {!items.length && <div className="quantity-empty">لم تُستخرج أصناف من الإجابات. أضف بندًا أو ارجع لتوضيح الأصناف والكميات.</div>}
+          <div className="quantity-add"><button className="button button-secondary" onClick={add} type="button">+ إضافة بند</button><button className="button button-secondary" onClick={() => void generate(true)} type="button">✦ إعادة التوليد بالـAI</button></div>
+        </section>
+      )}
+      <div className="form-actions"><Link className="button button-primary" href="/new-booklet/scope">متابعة إلى نطاق العمل</Link><Link className="button button-secondary" href="/new-booklet/questions">رجوع</Link></div>
     </div>
   );
 }

@@ -6,7 +6,7 @@ export type NavigationKey = "home" | "booklets" | "new" | "tracking" | "settings
 
 const links: Array<{ key: NavigationKey; label: string; icon: string; href: string }> = [
   { key: "home", label: "الرئيسية", icon: "home", href: "/" },
-  { key: "booklets", label: "كراساتي", icon: "file", href: "/booklets/SIM-2027-031/review" },
+  { key: "booklets", label: "كراساتي", icon: "file", href: "/booklets" },
   { key: "new", label: "كراسة جديدة", icon: "plus", href: "/new-booklet" },
   { key: "tracking", label: "لوحة المتابعة", icon: "chart", href: "/tracking" },
   { key: "settings", label: "الإعدادات", icon: "settings", href: "/settings" },
