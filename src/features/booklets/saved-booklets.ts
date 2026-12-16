@@ -2,6 +2,7 @@ import { AssistantAnswer, ProjectDraft } from "@/features/new-booklet/booklet-dr
 import { CostResult } from "@/features/new-booklet/cost-data";
 import { QuantityItem } from "@/features/new-booklet/quantity-data";
 import { ScopeResult } from "@/features/new-booklet/scope-data";
+import { LocalContentDecision } from "./local-content-rules";
 
 export const SAVED_BOOKLETS_KEY = "wesaq:saved-booklets";
 export type SavedBookletStage = "pmo" | "assignment" | "procurement" | "authority" | "returned" | "approved";
@@ -51,6 +52,7 @@ export type SavedBooklet = {
   approvedAt?: string;
   returnCount?: number;
   history?: WorkflowHistoryEntry[];
+  localContentDecision?: LocalContentDecision;
 };
 
 export function loadSavedBooklets(): SavedBooklet[] {

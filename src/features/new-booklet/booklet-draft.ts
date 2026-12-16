@@ -9,12 +9,15 @@ export type ProjectDraft = {
   contractType: ContractType; expectedStartDate: string; location: string;
   needDescription: string; isDivisible: "" | "نعم" | "لا";
   etimadNumber: string; sector: string; specialistNotes: string;
+  epmosProjectId: string; epmosProgram: string; epmosPortfolio: string; epmosClassification: string;
+  isForeignContractor: "" | "نعم" | "لا";
 };
 
 export const emptyProjectDraft: ProjectDraft = {
   projectName: "", department: "", estimatedBudget: "", duration: "", contractType: "توريد",
   expectedStartDate: "", location: "", needDescription: "",
   isDivisible: "", etimadNumber: "", sector: "", specialistNotes: "",
+  epmosProjectId: "", epmosProgram: "", epmosPortfolio: "", epmosClassification: "", isForeignContractor: "",
 };
 
 export function loadProjectDraft(): ProjectDraft {
@@ -35,6 +38,7 @@ export function clearProjectDraft() {
   window.localStorage.removeItem("wesaq:new-booklet-quantities");
   window.localStorage.removeItem("wesaq:new-booklet-scope");
   window.localStorage.removeItem("wesaq:new-booklet-cost");
+  window.localStorage.removeItem("wesaq:new-booklet-selected-items");
 }
 
 export function loadAssistantAnswers(): AssistantAnswer[] {

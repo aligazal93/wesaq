@@ -34,6 +34,6 @@ export function ScopeDraft() {
       </article>
       <aside className="figma-writing-tools"><h2>فحص المساعد</h2><ul>{result.checks.map((item) => <li key={item}>✓ {item}</li>)}{result.warnings.map((item) => <li className="warn" key={item}>! {item}</li>)}</ul><button type="button" onClick={() => void generate(true)}>✦ إعادة التوليد بالـAI</button><p>تمت مواءمة الأقسام مع نموذج الكراسة: نطاق المشروع، برنامج العمل، الموقع، التدريب، جدول الكميات، المواصفات، الجودة والسلامة.</p></aside>
     </div>
-    <div className="form-actions"><Link className="button button-primary" href="/new-booklet/cost">متابعة إلى التكلفة التقديرية</Link><Link className="button button-secondary" href="/new-booklet/quantities">رجوع</Link></div>
+    <div className="form-actions"><Link className="button button-primary" href="/new-booklet/library">متابعة إلى مكتبة البنود</Link><Link className="button button-secondary" href="/new-booklet/quantities">رجوع</Link></div>
   </div>;
 }

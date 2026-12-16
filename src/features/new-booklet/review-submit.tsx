@@ -1,9 +1,59 @@
 "use client";
-import Link from "next/link"; import { useRouter } from "next/navigation"; import { useEffect, useState } from "react"; import { createBooklet } from "@/features/booklets/saved-booklets"; import { loadAssistantAnswers, loadProjectDraft } from "./booklet-draft"; import { CostResult } from "./cost-data"; import { QuantityItem } from "./quantity-data"; import { ScopeResult } from "./scope-data"; import { WizardStepper } from "./wizard-stepper";
-const money=new Intl.NumberFormat("ar-SA",{maximumFractionDigits:0});
-export function ReviewSubmit(){const router=useRouter();const [loaded,setLoaded]=useState(false);const [quantities,setQuantities]=useState<QuantityItem[]>([]);const [scope,setScope]=useState<ScopeResult>({sections:[],checks:[],warnings:[],mode:"rules"});const [cost,setCost]=useState<CostResult>({items:[],mode:"manual"});const [status,setStatus]=useState<"idle"|"draft"|"sent">("idle");const [reviewNote,setReviewNote]=useState("");
- useEffect(()=>{setQuantities(JSON.parse(localStorage.getItem("wesaq:new-booklet-quantities")||"[]"));setScope(JSON.parse(localStorage.getItem("wesaq:new-booklet-scope")||'{"sections":[],"checks":[],"warnings":[],"mode":"rules"}'));setCost(JSON.parse(localStorage.getItem("wesaq:new-booklet-cost")||'{"items":[],"mode":"manual"}'));setLoaded(true)},[]);const project=loaded?loadProjectDraft():null;const total=cost.items.reduce((sum,row)=>sum+row.quantity*row.unitPrice,0);
- const checks=[{text:"بيانات المشروع الأساسية متوفرة",ok:Boolean(project?.projectName&&project.needDescription)},{text:`جدول الكميات يحتوي على ${quantities.length} بند`,ok:quantities.length>0},{text:"كل بنود الكميات محددة الكمية",ok:quantities.length>0&&quantities.every(row=>row.quantity)},{text:`نطاق العمل يحتوي على ${scope.sections.length} أقسام`,ok:scope.sections.length>=6},{text:"لا توجد أقسام في نطاق العمل تحتاج مراجعة",ok:scope.sections.length>0&&scope.sections.every(row=>row.status==="ready")},{text:"التكلفة التقديرية مكتملة لكل البنود",ok:cost.items.length>0&&cost.items.every(row=>row.unitPrice>0)}];const ready=checks.every(row=>row.ok);
- function submit(){if(!project||!ready)return;createBooklet({project,answers:loadAssistantAnswers(),quantities,scope,cost,total,reviewNote});setStatus("sent");router.push("/booklets")}
- return <div className="new-booklet-page review-page"><div className="scope-role-line"><i/><strong>دورك:</strong><span>راجع ناتج التوليد والفحوصات قبل إرسال الكراسة.</span></div><WizardStepper currentStep={6}/><div className="review-layout"><div className="review-main"><section className="booklet-summary"><h1>ملخص الكراسة</h1><div><article><span>البنود</span><strong>{quantities.length}</strong></article><article><span>أقسام نطاق العمل</span><strong>{scope.sections.length}</strong></article><article><span>التكلفة التقديرية</span><strong>{money.format(total)} ريال</strong></article><article><span>حالة الكراسة</span><strong>{ready?"جاهزة":"تحتاج استكمال"}</strong></article></div></section><section className="local-content-note"><h2>ملاحظات الاعتماد</h2><p>تُعرض الملاحظات على فريق PMO والمشتريات مع بيانات المشروع والأقسام المولدة.</p><textarea aria-label="ملاحظات الاعتماد" placeholder="أضف أي ملاحظات أو مبررات مطلوبة قبل الإرسال…" value={reviewNote} onChange={event=>setReviewNote(event.target.value)}/></section></div><aside className="preflight-card"><h2>فحص الكراسة قبل الإرسال</h2><ul>{checks.map(row=><li className={row.ok?"ok":"warning"} key={row.text}><span>{row.ok?"✓":"!"}</span>{row.text}</li>)}</ul>{scope.warnings.map(item=><p className="cost-warning" key={item}><strong>!</strong>{item}</p>)}</aside></div>
- {status!=="idle"&&<p className={`submission-feedback ${status}`}>{status==="draft"?"تم حفظ الكراسة كمسودة.":"تم إرسال الكراسة إلى PMO بنجاح."}</p>}<div className="review-actions"><button className="button send-button" disabled={!ready} onClick={submit} type="button">{ready?"إرسال إلى PMO":"استكمل البيانات قبل الإرسال"}</button><button className="button button-secondary" onClick={()=>setStatus("draft")} type="button">حفظ كمسودة</button><Link className="button button-secondary" href="/new-booklet/cost">رجوع</Link></div></div>}
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { createBooklet } from "@/features/booklets/saved-booklets";
+import { clearProjectDraft, loadAssistantAnswers, loadProjectDraft } from "./booklet-draft";
+import { CostResult } from "./cost-data";
+import { QuantityItem } from "./quantity-data";
+import { ScopeResult } from "./scope-data";
+import { WizardStepper } from "./wizard-stepper";
+
+const money = new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 0 });
+
+export function ReviewSubmit() {
+  const router = useRouter();
+  const [loaded, setLoaded] = useState(false);
+  const [quantities, setQuantities] = useState<QuantityItem[]>([]);
+  const [scope, setScope] = useState<ScopeResult>({ sections: [], checks: [], warnings: [], mode: "rules" });
+  const [cost, setCost] = useState<CostResult>({ items: [], mode: "manual" });
+  const [status, setStatus] = useState<"idle" | "draft" | "sent">("idle");
+  const [reviewNote, setReviewNote] = useState("");
+
+  useEffect(() => {
+    setQuantities(JSON.parse(localStorage.getItem("wesaq:new-booklet-quantities") || "[]") as QuantityItem[]);
+    setScope(JSON.parse(localStorage.getItem("wesaq:new-booklet-scope") || '{"sections":[],"checks":[],"warnings":[],"mode":"rules"}') as ScopeResult);
+    setCost(JSON.parse(localStorage.getItem("wesaq:new-booklet-cost") || '{"items":[],"mode":"manual"}') as CostResult);
+    setLoaded(true);
+  }, []);
+
+  const project = loaded ? loadProjectDraft() : null;
+  const total = cost.items.reduce((sum, row) => sum + row.quantity * row.unitPrice, 0);
+  const checks = [
+    { text: "بيانات المشروع الأساسية متوفرة", ok: Boolean(project?.projectName && project.needDescription) },
+    { text: `جدول الكميات يحتوي على ${quantities.length} بند`, ok: quantities.length > 0 },
+    { text: "كل بنود الكميات محددة الكمية والوحدة", ok: quantities.length > 0 && quantities.every((row) => row.quantity && row.unit) },
+    { text: "حالة القائمة الإلزامية موثقة لكل بند", ok: quantities.length > 0 && quantities.every((row) => row.mandatoryStatus === "listed" || row.mandatoryStatus === "not-listed") },
+    { text: `نطاق العمل يحتوي على ${scope.sections.length} أقسام`, ok: scope.sections.length >= 6 },
+    { text: "لا توجد أقسام في نطاق العمل تحتاج مراجعة", ok: scope.sections.length > 0 && scope.sections.every((row) => row.status === "ready") },
+    { text: "التكلفة التقديرية مكتملة لكل البنود", ok: cost.items.length > 0 && cost.items.every((row) => row.unitPrice > 0) },
+  ];
+  const ready = checks.every((row) => row.ok);
+
+  function submit() {
+    if (!project || !ready) return;
+    createBooklet({ project, answers: loadAssistantAnswers(), quantities, scope, cost, total, reviewNote });
+    clearProjectDraft();
+    setStatus("sent");
+    router.push("/booklets");
+  }
+
+  return <div className="new-booklet-page review-page">
+    <div className="scope-role-line"><i/><strong>دورك:</strong><span>راجع ناتج التوليد والفحوصات قبل إرسال الكراسة.</span></div>
+    <WizardStepper currentStep={8}/>
+    <div className="review-layout"><div className="review-main"><section className="booklet-summary"><h1>ملخص الكراسة</h1><div><article><span>البنود</span><strong>{quantities.length}</strong></article><article><span>أقسام نطاق العمل</span><strong>{scope.sections.length}</strong></article><article><span>التكلفة التقديرية</span><strong>{money.format(total)} ريال</strong></article><article><span>حالة الكراسة</span><strong>{ready ? "جاهزة" : "تحتاج استكمال"}</strong></article></div></section><section className="local-content-note"><h2>ملاحظات الاعتماد</h2><p>تُعرض الملاحظات على فريق PMO والمشتريات مع بيانات المشروع والأقسام المولدة.</p><textarea aria-label="ملاحظات الاعتماد" placeholder="أضف أي ملاحظات أو مبررات مطلوبة قبل الإرسال…" value={reviewNote} onChange={(event) => setReviewNote(event.target.value)}/></section></div><aside className="preflight-card"><h2>فحص الكراسة قبل الإرسال</h2><ul>{checks.map((row) => <li className={row.ok ? "ok" : "warning"} key={row.text}><span>{row.ok ? "✓" : "!"}</span>{row.text}</li>)}</ul>{scope.warnings.map((item) => <p className="cost-warning" key={item}><strong>!</strong>{item}</p>)}</aside></div>
+    {status !== "idle" && <p className={`submission-feedback ${status}`}>{status === "draft" ? "تم حفظ الكراسة كمسودة." : "تم إرسال الكراسة إلى PMO بنجاح."}</p>}
+    <div className="review-actions"><button className="button send-button" disabled={!ready} onClick={submit} type="button">{ready ? "إرسال إلى PMO" : "استكمل البيانات قبل الإرسال"}</button><button className="button button-secondary" onClick={() => setStatus("draft")} type="button">حفظ كمسودة</button><Link className="button button-secondary" href="/new-booklet/booklet">رجوع</Link></div>
+  </div>;
+}

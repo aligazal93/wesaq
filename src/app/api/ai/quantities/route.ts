@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { QuantityGenerationResult, QuantityItem } from "@/features/new-booklet/quantity-data";
+import { SelectedProjectItem } from "@/features/new-booklet/selected-project-items";
 
 type Input = {
   project?: Record<string, string>;
   answers?: Array<{ question: string; value: string }>;
+  selectedItems?: SelectedProjectItem[];
 };
 
 function answerValue(input: Input, name: string) {
@@ -37,11 +39,12 @@ function fallbackItems(input: Input): QuantityItem[] {
       specifications: specs || "تُحدد المواصفات بعد مراجعة المختص",
       source: itemAnswer ? "إجابة الموظف" : "وصف الاحتياج",
       status: number ? "suggested" : "needs-review",
+      mandatoryStatus: "needs-review",
     };
   });
 
   if (services && !/توريد فقط|غير محدد/.test(services)) {
-    items.push({ id: crypto.randomUUID(), item: services, quantity: "1", unit: "بند", specifications: "خدمة مصاحبة للتوريد", source: "إجابة الموظف", status: "suggested" });
+    items.push({ id: crypto.randomUUID(), item: services, quantity: "1", unit: "بند", specifications: "خدمة مصاحبة للتوريد", source: "إجابة الموظف", status: "suggested", mandatoryStatus: "not-listed" });
   }
   return items;
 }
@@ -56,12 +59,26 @@ function normalizeItems(value: unknown): QuantityItem[] {
       unit: String(row.unit || "وحدة").trim(), specifications: String(row.specifications || "").trim(),
       source: String(row.source || "اقتراح AI").trim(),
       status: row.status === "confirmed" ? "confirmed" : row.status === "needs-review" ? "needs-review" : "suggested",
+      mandatoryStatus: row.mandatoryStatus === "listed" ? "listed" : row.mandatoryStatus === "not-listed" ? "not-listed" : "needs-review",
+      mandatoryCode: String(row.mandatoryCode || "").trim(), officialName: String(row.officialName || "").trim(),
+      sector: String(row.sector || "").trim(), matchScore: Number(row.matchScore || 0), matchReason: String(row.matchReason || "").trim(),
     };
   }).filter((row) => row.item);
 }
 
 export async function POST(request: Request) {
   const input = await request.json() as Input;
+  if (input.selectedItems?.length) {
+    const items = input.selectedItems.map((selected): QuantityItem => ({
+      id: selected.id || crypto.randomUUID(), item: selected.officialName || selected.enteredName,
+      quantity: selected.quantity, unit: selected.unit, specifications: "تُستكمل المواصفات من إجابات مدير المشروع ومكتبة البنود",
+      source: selected.mandatoryStatus === "listed" ? "القائمة الإلزامية + اختيار مدير المشروع" : "إضافة مدير المشروع",
+      status: selected.quantity.trim() ? "confirmed" : "needs-review", mandatoryStatus: selected.mandatoryStatus,
+      mandatoryCode: selected.mandatoryCode, officialName: selected.officialName, sector: selected.sector,
+      matchScore: selected.matchScore, matchReason: selected.matchReason,
+    }));
+    return NextResponse.json({ items, mode: "rules", note: "تم بناء الجدول مباشرة من البنود والكميات التي اعتمدها مدير المشروع." } satisfies QuantityGenerationResult);
+  }
   const baseUrl = process.env.AI_BASE_URL?.replace(/\/$/, "");
   const apiKey = process.env.AI_API_KEY;
   const model = process.env.AI_MODEL;

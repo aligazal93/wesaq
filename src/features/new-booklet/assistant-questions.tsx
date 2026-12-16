@@ -5,6 +5,8 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { AssistantAnswer, emptyProjectDraft, loadAssistantAnswers, loadProjectDraft, ProjectDraft, saveAssistantAnswers } from "./booklet-draft";
 import { WizardStepper } from "./wizard-stepper";
+import { MandatoryItemPicker } from "./mandatory-item-picker";
+import { loadSelectedProjectItems } from "./selected-project-items";
 
 type Question = { id: string; text: string; replies?: string[]; field: string };
 type ValidationFeedback = { input: string; message: string; canSkip: boolean };
@@ -34,8 +36,7 @@ function buildQuestions(project: ProjectDraft): Question[] {
   const description = project.needDescription;
   const questions: Question[] = [];
   if (!description.trim()) questions.push({ id: "need", field: "الاحتياج", text: "ما الذي تريد الجهة توريده؟ اشرح الاحتياج بكلامك، حتى لو بصورة مختصرة." });
-  questions.push({ id: "items", field: "الأصناف", text: description ? `فهمت أن الاحتياج هو: «${description}». ما الأصناف الرئيسية المطلوب توريدها؟` : "ما الأصناف الرئيسية المطلوب توريدها؟" });
-  questions.push({ id: "quantities", field: "الكميات", text: "ما الكمية المطلوبة من كل صنف؟ يمكنك كتابة تقديرات مبدئية." });
+  questions.push({ id: "items", field: "الأصناف والكميات", text: description ? `فهمت أن الاحتياج هو: «${description}». وش البنود اللي تحتاجها؟` : "وش البنود اللي تحتاجها؟" });
   questions.push({ id: "specs", field: "المواصفات", text: "ما أهم المواصفات الفنية أو معايير الأداء المطلوبة لكل صنف؟" });
   if (!project.location.trim()) questions.push({ id: "location", field: "موقع التنفيذ", text: "أين سيتم التوريد أو التنفيذ؟ وهل يوجد أكثر من موقع؟" });
   if (!project.duration.trim()) questions.push({ id: "duration", field: "مدة التنفيذ", text: "ما مدة التوريد والتنفيذ المتوقعة؟", replies: ["شهر", "3 أشهر", "6 أشهر", "غير محدد"] });
@@ -54,7 +55,16 @@ export function AssistantQuestions() {
   const [draft, setDraft] = useState("");
   const [feedback, setFeedback] = useState<ValidationFeedback | null>(null);
 
-  useEffect(() => { setProject(loadProjectDraft()); setAnswers(loadAssistantAnswers()); setLoaded(true); }, []);
+  useEffect(() => {
+    setProject(loadProjectDraft());
+    const saved = loadAssistantAnswers();
+    const legacyFlow = saved.some((answer) => answer.question === "الأصناف" || answer.question === "الكميات");
+    if (legacyFlow && !loadSelectedProjectItems().length) {
+      saveAssistantAnswers([]);
+      setAnswers([]);
+    } else setAnswers(saved);
+    setLoaded(true);
+  }, []);
   const questions = useMemo(() => buildQuestions(project), [project]);
   const currentQuestion = questions[answers.length];
   const completed = !currentQuestion;
@@ -105,11 +115,11 @@ export function AssistantQuestions() {
           <div className="messages" aria-live="polite">
             <AssistantMessage text="أهلًا منيرة. قرأت بيانات المشروع وسأسألك فقط عن المعلومات اللازمة لإعداد كراسة التوريد." />
             {answers.map((item, index) => <div className="conversation-pair" key={`${item.question}-${index}`}><AssistantMessage text={questions[index].text} /><article className="message user"><div className="message-content"><p>{item.value}</p></div></article></div>)}
-            {currentQuestion && <article className="message assistant"><span className="assistant-avatar"><Image alt="" height={18} src="/assets/figma/ai-spark.svg" width={18} /></span><div className="message-content"><p>{currentQuestion.text}</p>{currentQuestion.replies && <div className="quick-replies">{currentQuestion.replies.map((reply) => <button key={reply} onClick={() => answer(reply)} type="button">{reply}</button>)}</div>}</div></article>}
+            {currentQuestion && <article className="message assistant"><span className="assistant-avatar"><Image alt="" height={18} src="/assets/figma/ai-spark.svg" width={18} /></span><div className={`message-content ${currentQuestion.id === "items" ? "items-message-content" : ""}`}><p>{currentQuestion.text}</p>{currentQuestion.id === "items" ? <MandatoryItemPicker onComplete={answer} /> : currentQuestion.replies && <div className="quick-replies">{currentQuestion.replies.map((reply) => <button key={reply} onClick={() => answer(reply)} type="button">{reply}</button>)}</div>}</div></article>}
             {feedback && <div className="validation-conversation"><article className="message user"><div className="message-content"><p>{feedback.input}</p></div></article><article className="message assistant validation-message"><span className="assistant-avatar"><Image alt="" height={18} src="/assets/figma/ai-spark.svg" width={18} /></span><div className="message-content"><p>{feedback.message}</p><div className="quick-replies">{feedback.canSkip && <button onClick={skipQuestion} type="button">تخطي مؤقتًا</button>}<button onClick={() => setFeedback(null)} type="button">سأوضح الإجابة</button></div></div></article></div>}
             {completed && <AssistantMessage text="اكتملت المعلومات المبدئية. يمكنك الآن الانتقال إلى جدول الكميات المقترح." />}
           </div>
-          {!completed && <form className="message-composer" onSubmit={sendMessage}><input aria-label="إجابتك" onChange={(event) => { setDraft(event.target.value); if (feedback) setFeedback(null); }} placeholder="اكتب إجابتك أو اختر إجابة سريعة…" value={draft} /><button className="button button-primary" type="submit">إرسال</button></form>}
+          {!completed && currentQuestion.id !== "items" && <form className="message-composer" onSubmit={sendMessage}><input aria-label="إجابتك" onChange={(event) => { setDraft(event.target.value); if (feedback) setFeedback(null); }} placeholder="اكتب إجابتك أو اختر إجابة سريعة…" value={draft} /><button className="button button-primary" type="submit">إرسال</button></form>}
         </section>
         <aside className="understanding-card"><h2>ما فهمه المساعد</h2><span className="extracted-pill">يتحدث مع كل إجابة</span><dl>{summary.map(([label, value], index) => <div key={`${label}-${index}`}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p className="tech-note">هذه مرحلة جمع معلومات منظمة. ربط النموذج اللغوي ومحرك القواعد سيتم في مرحلة التكامل.</p></aside>
       </div>

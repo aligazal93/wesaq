@@ -8,6 +8,12 @@ export type QuantityItem = {
   specifications: string;
   source: string;
   status: QuantityStatus;
+  mandatoryStatus: "listed" | "not-listed" | "needs-review";
+  mandatoryCode?: string;
+  officialName?: string;
+  sector?: string;
+  matchScore?: number;
+  matchReason?: string;
 };
 
 export type QuantityGenerationResult = {

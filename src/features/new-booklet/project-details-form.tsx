@@ -61,6 +61,17 @@ export function ProjectDetailsForm() {
             <FormField label="تاريخ البدء المتوقع"><input type="date" value={draft.expectedStartDate} onChange={(e) => update("expectedStartDate", e.target.value)} /></FormField>
             <FormField label="موقع التنفيذ"><input value={draft.location} onChange={(e) => update("location", e.target.value)} placeholder="مثال: المقر الرئيسي، الرياض" /></FormField>
           </div>
+          <fieldset className="epmos-fieldset"><legend>تصنيف المشروع في EPMOS</legend>
+            <div className="fields-row">
+              <FormField label="رقم المشروع"><input value={draft.epmosProjectId} onChange={(e) => update("epmosProjectId", e.target.value)} placeholder="رقم المشروع في المنصة" /></FormField>
+              <FormField label="التصنيف"><input value={draft.epmosClassification} onChange={(e) => update("epmosClassification", e.target.value)} placeholder="مثال: مشروع تحولي / تشغيلي" /></FormField>
+            </div>
+            <div className="fields-row">
+              <FormField label="المحفظة"><input value={draft.epmosPortfolio} onChange={(e) => update("epmosPortfolio", e.target.value)} placeholder="اسم المحفظة" /></FormField>
+              <FormField label="البرنامج"><input value={draft.epmosProgram} onChange={(e) => update("epmosProgram", e.target.value)} placeholder="اسم البرنامج" /></FormField>
+            </div>
+          </fieldset>
+          <FormField label="هل المقاول المتوقع أجنبي؟"><select value={draft.isForeignContractor} onChange={(e) => update("isForeignContractor", e.target.value as ProjectDraft["isForeignContractor"])}><option value="">غير محدد</option><option>نعم</option><option>لا</option></select><small>يستخدم لاحقًا لتطبيق قاعدة المشاركة الاقتصادية عند بلوغ قيمة المنافسة 100 مليون ريال.</small></FormField>
           <FormField label="وصف مختصر للاحتياج"><textarea value={draft.needDescription} onChange={(e) => update("needDescription", e.target.value)} placeholder="مثال: نحتاج تجهيز قاعة تدريب لـ 40 متدرب بشاشات وأجهزة حاسب، مع التركيب والتدريب والضمان." /><small>كلما كان الوصف أوضح، أصبحت أسئلة المساعد واقتراحاته أدق.</small></FormField>
           <FormField label="ملاحظات المختص"><textarea value={draft.specialistNotes} onChange={(e) => update("specialistNotes", e.target.value)} placeholder="أي شروط أو معلومات إضافية..." /></FormField>
         </form>

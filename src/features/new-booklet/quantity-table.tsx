@@ -5,12 +5,13 @@ import { useEffect, useState } from "react";
 import { loadAssistantAnswers, loadProjectDraft } from "./booklet-draft";
 import { QuantityGenerationResult, QuantityItem } from "./quantity-data";
 import { WizardStepper } from "./wizard-stepper";
+import { loadSelectedProjectItems } from "./selected-project-items";
 
 const QUANTITIES_KEY = "wesaq:new-booklet-quantities";
 const statusLabels = { suggested: "مقترح", confirmed: "تمت مراجعته", "needs-review": "يحتاج مراجعتك" } as const;
 
 function blankItem(): QuantityItem {
-  return { id: crypto.randomUUID(), item: "", quantity: "", unit: "وحدة", specifications: "", source: "إضافة الموظف", status: "needs-review" };
+  return { id: crypto.randomUUID(), item: "", quantity: "", unit: "وحدة", specifications: "", source: "إضافة الموظف", status: "needs-review", mandatoryStatus: "not-listed" };
 }
 
 export function QuantityTable() {
@@ -28,7 +29,7 @@ export function QuantityTable() {
       }
       const response = await fetch("/api/ai/quantities", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ project: loadProjectDraft(), answers: loadAssistantAnswers() }),
+        body: JSON.stringify({ project: loadProjectDraft(), answers: loadAssistantAnswers(), selectedItems: loadSelectedProjectItems() }),
       });
       if (!response.ok) throw new Error("تعذر إنشاء جدول الكميات");
       const result = await response.json() as QuantityGenerationResult;
@@ -75,7 +76,7 @@ export function QuantityTable() {
               const editing = editingId === row.id;
               return <tr className={`quantity-row row-${row.status}`} key={row.id}>
                 <td>{index + 1}</td>
-                <td>{editing ? <input aria-label="اسم البند" value={row.item} onChange={(event) => update(row.id, "item", event.target.value)} /> : row.item}</td>
+                <td>{editing ? <input aria-label="اسم البند" value={row.item} onChange={(event) => update(row.id, "item", event.target.value)} /> : <><strong>{row.item}</strong>{row.mandatoryStatus === "listed" ? <><small className="quantity-source">{row.mandatoryCode} · {row.sector}</small><span className="mandatory-badge">منتج وطني إلزامي</span></> : <span className="quantity-status unlisted">غير مدرج</span>}</>}</td>
                 <td>{editing ? <input aria-label="الكمية" inputMode="numeric" value={row.quantity} onChange={(event) => update(row.id, "quantity", event.target.value)} /> : row.quantity || "—"}</td>
                 <td>{editing ? <input aria-label="الوحدة" value={row.unit} onChange={(event) => update(row.id, "unit", event.target.value)} /> : row.unit}</td>
                 <td>{editing ? <textarea aria-label="المواصفات" value={row.specifications} onChange={(event) => update(row.id, "specifications", event.target.value)} /> : row.specifications || "—"}<small className="quantity-source">المصدر: {row.source}</small></td>
@@ -88,7 +89,7 @@ export function QuantityTable() {
           <div className="quantity-add"><button className="button button-secondary" onClick={add} type="button">+ إضافة بند</button><button className="button button-secondary" onClick={() => void generate(true)} type="button">✦ إعادة التوليد بالـAI</button></div>
         </section>
       )}
-      <div className="form-actions"><Link className="button button-primary" href="/new-booklet/scope">متابعة إلى نطاق العمل</Link><Link className="button button-secondary" href="/new-booklet/questions">رجوع</Link></div>
+      <div className="form-actions"><Link className={`button ${items.length && items.every((item) => item.item.trim() && item.quantity.trim() && item.unit.trim()) ? "button-primary" : "button-disabled"}`} aria-disabled={!items.length || items.some((item) => !item.item.trim() || !item.quantity.trim() || !item.unit.trim())} href={items.length && items.every((item) => item.item.trim() && item.quantity.trim() && item.unit.trim()) ? "/new-booklet/scope" : "#"}>متابعة إلى نطاق العمل</Link><Link className="button button-secondary" href="/new-booklet/questions">رجوع</Link></div>
     </div>
   );
 }
