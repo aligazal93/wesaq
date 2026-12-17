@@ -56,17 +56,25 @@ export function AssistantQuestions() {
   const [feedback, setFeedback] = useState<ValidationFeedback | null>(null);
 
   useEffect(() => {
-    setProject(loadProjectDraft());
+    const loadedProject = loadProjectDraft();
+    setProject(loadedProject);
     const saved = loadAssistantAnswers();
     const legacyFlow = saved.some((answer) => answer.question === "الأصناف" || answer.question === "الكميات");
     if (legacyFlow && !loadSelectedProjectItems().length) {
       saveAssistantAnswers([]);
       setAnswers([]);
-    } else setAnswers(saved);
+    } else {
+      const validFields = new Set(buildQuestions(loadedProject).map((question) => question.field));
+      const sanitized = saved.filter((answer) => answer && typeof answer.question === "string" && typeof answer.value === "string" && validFields.has(answer.question));
+      const unique = sanitized.filter((answer, index) => sanitized.findIndex((item) => item.question === answer.question) === index);
+      if (unique.length !== saved.length) saveAssistantAnswers(unique);
+      setAnswers(unique);
+    }
     setLoaded(true);
   }, []);
   const questions = useMemo(() => buildQuestions(project), [project]);
-  const currentQuestion = questions[answers.length];
+  const answeredFields = useMemo(() => new Set(answers.map((answer) => answer.question)), [answers]);
+  const currentQuestion = questions.find((question) => !answeredFields.has(question.field));
   const completed = !currentQuestion;
 
   function answer(value: string) {
@@ -111,10 +119,10 @@ export function AssistantQuestions() {
       <WizardStepper currentStep={2} />
       <div className="questions-layout">
         <section className="chat-card" aria-labelledby="assistant-chat-title">
-          <header className="chat-heading"><h1 id="assistant-chat-title">مساعد الكراسة</h1><span>{Math.min(answers.length, questions.length)} من {questions.length}</span></header>
+          <header className="chat-heading"><h1 id="assistant-chat-title">مساعد الكراسة</h1><span>{Math.min(answeredFields.size, questions.length)} من {questions.length}</span></header>
           <div className="messages" aria-live="polite">
             <AssistantMessage text="أهلًا منيرة. قرأت بيانات المشروع وسأسألك فقط عن المعلومات اللازمة لإعداد كراسة التوريد." />
-            {answers.map((item, index) => <div className="conversation-pair" key={`${item.question}-${index}`}><AssistantMessage text={questions[index].text} /><article className="message user"><div className="message-content"><p>{item.value}</p></div></article></div>)}
+            {answers.map((item, index) => {const answeredQuestion=questions.find((question)=>question.field===item.question);return <div className="conversation-pair" key={`${item.question}-${index}`}><AssistantMessage text={answeredQuestion?.text||item.question||"إجابة محفوظة"} /><article className="message user"><div className="message-content"><p>{item.value||"غير محدد"}</p></div></article></div>})}
             {currentQuestion && <article className="message assistant"><span className="assistant-avatar"><Image alt="" height={18} src="/assets/figma/ai-spark.svg" width={18} /></span><div className={`message-content ${currentQuestion.id === "items" ? "items-message-content" : ""}`}><p>{currentQuestion.text}</p>{currentQuestion.id === "items" ? <MandatoryItemPicker onComplete={answer} /> : currentQuestion.replies && <div className="quick-replies">{currentQuestion.replies.map((reply) => <button key={reply} onClick={() => answer(reply)} type="button">{reply}</button>)}</div>}</div></article>}
             {feedback && <div className="validation-conversation"><article className="message user"><div className="message-content"><p>{feedback.input}</p></div></article><article className="message assistant validation-message"><span className="assistant-avatar"><Image alt="" height={18} src="/assets/figma/ai-spark.svg" width={18} /></span><div className="message-content"><p>{feedback.message}</p><div className="quick-replies">{feedback.canSkip && <button onClick={skipQuestion} type="button">تخطي مؤقتًا</button>}<button onClick={() => setFeedback(null)} type="button">سأوضح الإجابة</button></div></div></article></div>}
             {completed && <AssistantMessage text="اكتملت المعلومات المبدئية. يمكنك الآن الانتقال إلى جدول الكميات المقترح." />}

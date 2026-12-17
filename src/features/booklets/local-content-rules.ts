@@ -7,6 +7,8 @@ export type LocalContentDecision = {
   mechanisms: MechanismDecision[];
   annexes: string[];
   additionalPreference?: boolean;
+  selectedMechanismIds?: string[];
+  customMechanism?: string;
   decidedAt: string;
 };
 
