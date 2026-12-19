@@ -111,6 +111,6 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     items: fallbackItems(input), mode: "rules",
-    note: baseUrl && apiKey && model ? "تعذر الاتصال بخدمة AI؛ تم إنشاء مسودة من الإجابات." : "أضف إعدادات AI لتفعيل التوليد الذكي الكامل.",
+    note: baseUrl && apiKey && model ? "تعذر الاتصال بخدمة التحليل؛ تم إنشاء مسودة من الإجابات." : "تم إنشاء مسودة منظمة من بيانات المشروع وإجاباتك، ويمكن تعديلها يدويًا.",
   } satisfies QuantityGenerationResult);
 }

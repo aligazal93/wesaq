@@ -34,13 +34,15 @@ function validateAnswer(question: Question, value: string): Omit<ValidationFeedb
 
 function buildQuestions(project: ProjectDraft): Question[] {
   const description = project.needDescription;
+  const isService = project.contractType === "خدمات";
   const questions: Question[] = [];
-  if (!description.trim()) questions.push({ id: "need", field: "الاحتياج", text: "ما الذي تريد الجهة توريده؟ اشرح الاحتياج بكلامك، حتى لو بصورة مختصرة." });
-  questions.push({ id: "items", field: "الأصناف والكميات", text: description ? `فهمت أن الاحتياج هو: «${description}». وش البنود اللي تحتاجها؟` : "وش البنود اللي تحتاجها؟" });
-  questions.push({ id: "specs", field: "المواصفات", text: "ما أهم المواصفات الفنية أو معايير الأداء المطلوبة لكل صنف؟" });
+  if (!description.trim()) questions.push({ id: "need", field: "الاحتياج", text: isService ? "ما الخدمة التي تحتاجها الجهة؟ اشرح الاحتياج والنتيجة المطلوبة." : "ما الذي تريد الجهة توريده؟ اشرح الاحتياج بكلامك، حتى لو بصورة مختصرة." });
+  questions.push({ id: "items", field: "الأصناف والكميات", text: description ? `فهمت أن الاحتياج هو: «${description}». ${isService ? "ما الخدمات والمخرجات المطلوب تنفيذها؟" : "وش البنود اللي تحتاجها؟"}` : isService ? "ما الخدمات والمخرجات المطلوبة؟" : "وش البنود اللي تحتاجها؟" });
+  questions.push({ id: "specs", field: "المواصفات", text: isService ? "ما معايير الأداء والجودة المطلوبة للخدمة؟" : "ما أهم المواصفات الفنية أو معايير الأداء المطلوبة لكل صنف؟" });
   if (!project.location.trim()) questions.push({ id: "location", field: "موقع التنفيذ", text: "أين سيتم التوريد أو التنفيذ؟ وهل يوجد أكثر من موقع؟" });
   if (!project.duration.trim()) questions.push({ id: "duration", field: "مدة التنفيذ", text: "ما مدة التوريد والتنفيذ المتوقعة؟", replies: ["شهر", "3 أشهر", "6 أشهر", "غير محدد"] });
-  questions.push({ id: "services", field: "الخدمات المصاحبة", text: "هل يشمل التوريد النقل أو التركيب أو التشغيل أو تدريب المستخدمين؟", replies: ["توريد فقط", "توريد وتركيب", "توريد وتركيب وتدريب", "غير محدد"] });
+  if(isService){questions.push({id:"service-level",field:"مستوى الخدمة",text:"ما مستوى الخدمة المطلوب، وساعات التغطية، وأزمنة الاستجابة والمعالجة؟"});questions.push({id:"workforce",field:"العمالة",text:"ما عدد العمالة المطلوبة ومؤهلاتها ومواقع عملها ونظام الورديات؟"})}
+  else questions.push({ id: "services", field: "الخدمات المصاحبة", text: "هل يشمل التوريد النقل أو التركيب أو التشغيل أو تدريب المستخدمين؟", replies: ["توريد فقط", "توريد وتركيب", "توريد وتركيب وتدريب", "غير محدد"] });
   questions.push({ id: "warranty", field: "الضمان والدعم", text: "ما مدة الضمان المطلوبة؟ وهل تحتاجون صيانة أو دعمًا فنيًا؟", replies: ["سنة", "سنتان", "3 سنوات", "غير محدد"] });
   if (/حاسب|خادم|خوادم|شبكة|كامير|تقني|شاش/.test(description)) questions.push({ id: "technical", field: "التكامل التقني", text: "هل توجد أنظمة أو شبكة حالية يجب أن تتكامل معها الأجهزة الجديدة؟" });
   if (/قاعة|تدريب/.test(description)) questions.push({ id: "capacity", field: "الطاقة الاستيعابية", text: "ما عدد المستفيدين أو الطاقة الاستيعابية المطلوب تجهيزها؟" });
@@ -121,7 +123,7 @@ export function AssistantQuestions() {
         <section className="chat-card" aria-labelledby="assistant-chat-title">
           <header className="chat-heading"><h1 id="assistant-chat-title">مساعد الكراسة</h1><span>{Math.min(answeredFields.size, questions.length)} من {questions.length}</span></header>
           <div className="messages" aria-live="polite">
-            <AssistantMessage text="أهلًا منيرة. قرأت بيانات المشروع وسأسألك فقط عن المعلومات اللازمة لإعداد كراسة التوريد." />
+            <AssistantMessage text={`أهلًا منيرة. قرأت بيانات المشروع وسأسألك فقط عن المعلومات اللازمة لإعداد كراسة ${project.contractType}.`} />
             {answers.map((item, index) => {const answeredQuestion=questions.find((question)=>question.field===item.question);return <div className="conversation-pair" key={`${item.question}-${index}`}><AssistantMessage text={answeredQuestion?.text||item.question||"إجابة محفوظة"} /><article className="message user"><div className="message-content"><p>{item.value||"غير محدد"}</p></div></article></div>})}
             {currentQuestion && <article className="message assistant"><span className="assistant-avatar"><Image alt="" height={18} src="/assets/figma/ai-spark.svg" width={18} /></span><div className={`message-content ${currentQuestion.id === "items" ? "items-message-content" : ""}`}><p>{currentQuestion.text}</p>{currentQuestion.id === "items" ? <MandatoryItemPicker onComplete={answer} /> : currentQuestion.replies && <div className="quick-replies">{currentQuestion.replies.map((reply) => <button key={reply} onClick={() => answer(reply)} type="button">{reply}</button>)}</div>}</div></article>}
             {feedback && <div className="validation-conversation"><article className="message user"><div className="message-content"><p>{feedback.input}</p></div></article><article className="message assistant validation-message"><span className="assistant-avatar"><Image alt="" height={18} src="/assets/figma/ai-spark.svg" width={18} /></span><div className="message-content"><p>{feedback.message}</p><div className="quick-replies">{feedback.canSkip && <button onClick={skipQuestion} type="button">تخطي مؤقتًا</button>}<button onClick={() => setFeedback(null)} type="button">سأوضح الإجابة</button></div></div></article></div>}

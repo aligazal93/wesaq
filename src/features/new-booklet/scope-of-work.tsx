@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { WizardStepper } from "./wizard-stepper";
+import { emptyProjectDraft, loadProjectDraft, ProjectDraft } from "./booklet-draft";
 
 type Clause = { id: number; title: string; text: string; category: string; status: "auto" | "input" | "ai"; essential?: boolean; suggested?: boolean };
 
@@ -15,18 +16,26 @@ const library: Clause[] = [
   { id: 6, title: "خطة إدارة المشروع", category: "الإدارة", status: "auto", suggested: true, text: "إعداد خطة تفصيلية للتنفيذ تتضمن الجدول الزمني والموارد والمخاطر وآلية رفع التقارير الدورية." },
   { id: 7, title: "معايير القبول", category: "الجودة", status: "ai", suggested: true, text: "يعد البند مقبولًا بعد اجتياز اختبارات التشغيل والتكامل وتسليم الوثائق الفنية دون ملاحظات جوهرية." },
   { id: 8, title: "متطلبات السلامة", category: "الجودة", status: "input", text: "الالتزام بمتطلبات الأمن والسلامة المعتمدة لدى الجهة أثناء جميع أعمال التوريد والتركيب والتشغيل." },
+  { id: 9, title: "الغرامات والجزاءات", category: "الشروط", status: "input", essential: true, text: "تطبق الغرامات والجزاءات وفق العقد ونموذج المنافسة والأنظمة واللوائح ذات العلاقة، وبعد توثيق حالة الإخلال وإشعار المتعاقد." },
+  { id: 10, title: "الضمان النهائي", category: "الضمانات", status: "input", essential: true, text: "يقدم المتعاقد الضمان النهائي بالنسبة والمدة المحددتين في وثائق المنافسة، وفق نظام المنافسات والمشتريات الحكومية ولائحته التنفيذية." },
+  { id: 11, title: "شروط وآلية الدفع", category: "المدفوعات", status: "input", essential: true, text: "تستحق الدفعات بعد اعتماد المخرجات أو الكميات المنفذة وتقديم المستندات النظامية، وفق جدول الدفعات المعتمد في العقد." },
+  { id: 12, title: "الاستلام الابتدائي والنهائي", category: "الاستلام", status: "auto", essential: true, text: "يتم الاستلام الابتدائي بعد فحص الأعمال والمخرجات، والاستلام النهائي بعد معالجة الملاحظات وانقضاء مدة الضمان متى كانت مطلوبة." },
+  { id: 13, title: "التأمين والمسؤولية", category: "الشروط", status: "input", text: "يلتزم المتعاقد بالتأمينات النظامية وتحمل مسؤولية موظفيه ومعداته والأضرار الناتجة عن التنفيذ وفق وثائق العقد." },
+  { id: 14, title: "التقارير والفوترة", category: "المدفوعات", status: "auto", text: "تربط الفواتير بالتقارير ومحاضر الاستلام ونسب الإنجاز المعتمدة، ولا تعتمد أي مطالبة غير مؤيدة بالمستندات المطلوبة." },
 ];
 
 export function ScopeOfWork() {
   const [selected, setSelected] = useState<Clause[]>(library.slice(0, 3));
+  const [project,setProject]=useState<ProjectDraft>(emptyProjectDraft);
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
-  const [specialTerms, setSpecialTerms] = useState("يلتزم المتعاقد بالتنسيق المسبق مع إدارة تقنية المعلومات قبل أي توقف مخطط للخدمات.");
+  const [specialTerms, setSpecialTerms] = useState("");
   const selectedIds = new Set(selected.map((clause) => clause.id));
   const filteredLibrary = useMemo(() => library.filter((clause) => `${clause.title} ${clause.category} ${clause.text}`.includes(search.trim())), [search]);
 
   useEffect(() => {
-    try { const saved = JSON.parse(localStorage.getItem("wesaq:new-booklet-library-clauses") || "[]") as Clause[]; if (saved.length) setSelected(saved); } catch { /* use defaults */ }
+    const currentProject=loadProjectDraft();setProject(currentProject);
+    try { const saved = JSON.parse(localStorage.getItem("wesaq:new-booklet-library-clauses") || "[]") as Clause[]; if (saved.length) setSelected(saved); else setSelected(library.slice(0,3).map((clause)=>clause.id===1?{...clause,text:currentProject.needDescription||"يُحدد وصف المشروع من بيانات الكراسة المعتمدة."}:clause)); } catch { /* use defaults */ }
   }, []);
   useEffect(() => { localStorage.setItem("wesaq:new-booklet-library-clauses", JSON.stringify(selected)); }, [selected]);
 
@@ -70,10 +79,10 @@ export function ScopeOfWork() {
         <section className="booklet-clauses">
           <header><h2>معاينة: نطاق العمل المفصل</h2><span>صفحة 18 من 40</span></header>
           <div className="scope-paper">
-            <div className="paper-meta"><span>كراسة الشروط والمواصفات · توريد</span><b>SIM-2027-031</b></div>
+          <div className="paper-meta"><span>كراسة الشروط والمواصفات · {project.contractType}</span><b>{project.projectName||"مسودة كراسة جديدة"}</b></div>
             <div className="paper-divider"/>
             <h1>القسم السابع: نطاق العمل المفصل</h1>
-            <div className="paper-ai-badge">✦ صاغه المساعد من إجاباتك · راجعه</div>
+            <div className="paper-ai-badge">مسودة مبنية من بيانات الكراسة · راجعها</div>
             <div className="selected-clauses">
               {selected.map((clause, index) => <article className="selected-clause" key={clause.id}><div className="selected-clause-title"><div><h3>٧.{index + 1} {clause.title}</h3></div><div className="clause-actions"><button type="button" onClick={() => void rewrite(clause)}>✦ إعادة صياغة</button><button className="delete" type="button" onClick={() => removeClause(clause)}>حذف</button></div></div><textarea value={clause.text} onChange={(event) => editClause(clause.id, event.target.value)} aria-label={`صياغة بند ${clause.title}`} /></article>)}
               {!selected.length && <div className="empty-booklet"><strong>الكراسة فارغة</strong><p>ابدأ بإضافة بنود من المكتبة.</p></div>}

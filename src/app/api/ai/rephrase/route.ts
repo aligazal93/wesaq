@@ -26,5 +26,6 @@ export async function POST(request: Request) {
       if (parsed.text?.trim()) return NextResponse.json({ text: parsed.text.trim(), mode: "ai" });
     } catch (error) { console.error("Clause rephrase failed", error); }
   }
-  return NextResponse.json({ text: original, mode: "rules", note: "خدمة AI غير مضبوطة؛ احتُفظ بالنص الأصلي دون تغيير." });
+  const rewritten = original.replace(/\s+/g, " ").replace(/\s*([،؛.])\s*/g, "$1 ").trim().replace(/[.،؛]\s*$/, "");
+  return NextResponse.json({ text: `${rewritten}.`, mode: "rules", note: "تم تنسيق الصياغة لغويًا بقواعد محلية؛ راجع النص قبل اعتماده." });
 }

@@ -34,6 +34,7 @@ export function evaluateLocalContent(project: ProjectDraft, total: number, quant
   if (hasMandatory) annexes.push("ملحق القائمة الإلزامية");
   annexes.push("ملحق التفضيل السعري للمنتج الوطني");
   if (weightApplies) annexes.push(total < 400_000_000 ? "الملحق 10 — وزن المحتوى المحلي" : "الملحق 11 — وزن المحتوى المحلي للمشروعات الكبرى");
+  if (weightApplies) annexes.push("الملحق 9 — الحد الأدنى المطلوب للمحتوى المحلي");
   if (economicParticipation) annexes.push("الملحق 12 — المشاركة الاقتصادية", "الملحق 13 — نموذج الالتزام بالمشاركة الاقتصادية");
 
   return { mechanisms, annexes, highValue, economicParticipation };

@@ -53,6 +53,7 @@ export type SavedBooklet = {
   returnCount?: number;
   history?: WorkflowHistoryEntry[];
   localContentDecision?: LocalContentDecision;
+  approvalStep?: number;
 };
 
 export function loadSavedBooklets(): SavedBooklet[] {

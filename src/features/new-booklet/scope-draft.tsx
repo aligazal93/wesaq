@@ -28,11 +28,11 @@ export function ScopeDraft() {
     <div className="scope-role-line"><i/><strong>دورك:</strong><span>راجع مسودة نطاق العمل، وعدّل أو احذف أي قسم قبل الاعتماد.</span></div>
     <WizardStepper currentStep={4}/>{message && <div className="quantity-ai-notice">✦ {message}</div>}
     <div className="figma-scope-layout">
-      <article className="figma-scope-document"><header><h1>نطاق العمل المفصل</h1><span>صاغه المساعد · قابل للتعديل</span></header>
+      <article className="figma-scope-document"><header><h1>نطاق العمل المفصل</h1><span>مسودة من بيانات الكراسة · قابلة للتعديل</span></header>
         {loading ? <div className="quantity-loading">جارٍ تحليل المشروع وجدول الكميات وصياغة النطاق…</div> : result.sections.map((row, index) => <section key={row.id} className={row.status === "needs-review" ? "scope-needs-review" : ""}><div className="scope-section-heading"><h2>{index + 1}. {row.title}</h2><div><span>{row.status === "ready" ? "مكتمل" : "يحتاج مراجعة"}</span><button type="button" onClick={() => remove(row.id)}>حذف</button></div></div><textarea value={row.content} onChange={(event) => edit(row.id, event.target.value)} aria-label={row.title}/></section>)}
         {!loading && <button className="button button-secondary scope-add-section" onClick={add} type="button">+ إضافة قسم</button>}
       </article>
-      <aside className="figma-writing-tools"><h2>فحص المساعد</h2><ul>{result.checks.map((item) => <li key={item}>✓ {item}</li>)}{result.warnings.map((item) => <li className="warn" key={item}>! {item}</li>)}</ul><button type="button" onClick={() => void generate(true)}>✦ إعادة التوليد بالـAI</button><p>تمت مواءمة الأقسام مع نموذج الكراسة: نطاق المشروع، برنامج العمل، الموقع، التدريب، جدول الكميات، المواصفات، الجودة والسلامة.</p></aside>
+      <aside className="figma-writing-tools"><h2>فحص المسودة</h2><ul>{result.checks.map((item) => <li key={item}>✓ {item}</li>)}{result.warnings.map((item) => <li className="warn" key={item}>! {item}</li>)}</ul><button type="button" onClick={() => void generate(true)}>إعادة بناء النطاق من البيانات</button><p>تمت مواءمة الأقسام مع نموذج الكراسة: نطاق المشروع، برنامج العمل، الموقع، التدريب، جدول الكميات، المواصفات، الجودة والسلامة.</p></aside>
     </div>
     <div className="form-actions"><Link className="button button-primary" href="/new-booklet/library">متابعة إلى مكتبة البنود</Link><Link className="button button-secondary" href="/new-booklet/quantities">رجوع</Link></div>
   </div>;

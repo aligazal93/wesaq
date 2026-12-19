@@ -73,7 +73,7 @@ function tokenScore(a: Set<string>, b: Set<string>) {
 
 const indexed = items.map((item) => {
   const searchable = [item.n, item.d, item.e, item.c, item.s].filter(Boolean).join(" ");
-  return { item, normalizedName: normalizeArabic(item.n), tokenSet: tokens(searchable), grams: trigrams(searchable) };
+  return { item, normalizedName: normalizeArabic(item.n), nameTokens: tokens(item.n), tokenSet: tokens(searchable), grams: trigrams(searchable) };
 });
 
 export function searchMandatoryList(query: string, limit = 8): MandatoryMatch[] {
@@ -83,19 +83,22 @@ export function searchMandatoryList(query: string, limit = 8): MandatoryMatch[] 
   const queryGrams = trigrams(normalized);
 
   return indexed
-    .map(({ item, normalizedName, tokenSet, grams }) => {
-      const exact = normalizedName === normalized ? 1 : normalizedName.includes(normalized) ? 0.92 : normalized.includes(normalizedName) ? 0.86 : 0;
-      const score = Math.min(1, Math.max(exact, tokenScore(queryTokens, tokenSet) * 0.68 + dice(queryGrams, grams) * 0.32));
+    .map(({ item, normalizedName, nameTokens, tokenSet, grams }) => {
+      const exact = normalizedName === normalized ? 1 : normalizedName.includes(normalized) ? 0.9 : normalized.includes(normalizedName) ? 0.82 : 0;
+      const nameSimilarity = tokenScore(queryTokens, nameTokens);
+      const tokenSimilarity = tokenScore(queryTokens, tokenSet);
+      const characterSimilarity = dice(queryGrams, grams);
+      const score = Math.min(1, Math.max(exact, nameSimilarity * 0.7 + tokenSimilarity * 0.2 + characterSimilarity * 0.1));
       return { code: item.c, officialName: item.n, sector: item.s, description: item.d || "", score: Math.round(score * 100) / 100 };
     })
-    .filter((match) => match.score >= 0.18)
+    .filter((match) => match.score >= 0.42)
     .sort((a, b) => b.score - a.score)
     .slice(0, Math.max(1, Math.min(limit, 20)));
 }
 
 export function assessMandatoryMatch(matches: MandatoryMatch[]) {
   const best = matches[0]?.score || 0;
-  if (best >= 0.62) return "accepted" as const;
-  if (best >= 0.34) return "review" as const;
+  if (best >= 0.85) return "accepted" as const;
+  if (best >= 0.55) return "review" as const;
   return "not-listed" as const;
 }

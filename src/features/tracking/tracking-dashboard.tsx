@@ -14,7 +14,7 @@ const stageDefinitions: Array<{ stage: SavedBookletStage; label: string }> = [
 ];
 
 function formatDuration(milliseconds: number) {
-  if (milliseconds < 1000) return `${Math.max(1, milliseconds)} مللي ثانية`;
+  if (milliseconds < 1000) return "أقل من ثانية";
   if (milliseconds < 60000) return `${(milliseconds / 1000).toFixed(1)} ثانية`;
   if (milliseconds < 3600000) return `${Math.round(milliseconds / 60000)} دقيقة`;
   if (milliseconds < 86400000) return `${(milliseconds / 3600000).toFixed(1)} ساعة`;
@@ -58,7 +58,7 @@ export function TrackingDashboard() {
 
   const opportunities = useMemo(() => {
     const grouped = new Map<string, { name: string; count: number; reason: string }>();
-    filteredRows.forEach((row) => row.workflowAnalysis?.opportunities.forEach((item) => {
+    filteredRows.forEach((row) => row.workflowAnalysis?.opportunities.filter((item)=>item.name.trim().length>=3&&item.count>0).forEach((item) => {
       const current = grouped.get(item.name);
       grouped.set(item.name, { name: item.name, count: (current?.count || 0) + item.count, reason: item.reason || current?.reason || "" });
     }));
@@ -82,8 +82,7 @@ export function TrackingDashboard() {
     <div className="mx-auto flex max-w-[1116px] flex-col gap-5 max-[680px]:w-full max-[680px]:min-w-0">
       {focusedBooklet?.stage === "approved" && focusedAnalysis ? <section className="rounded-2xl border border-[#bfc8ff] bg-[#f7f8ff] p-5 shadow-card" aria-live="polite">
         <div className="flex items-start justify-between gap-4 max-[680px]:flex-col">
-          <div><span className="inline-flex rounded-full bg-[#e9f6f0] px-3 py-1 text-xs font-semibold text-success">تم قبول النسبة ونقل الكراسة للمتابعة</span><h2 className="mb-1 mt-3 text-xl font-bold">{focusedBooklet.project.projectName || focusedBooklet.id}</h2><p className="m-0 text-sm text-muted">{focusedBooklet.id} · {focusedBooklet.project.department || "إدارة غير محددة"}</p></div>
-          <div className="min-w-[150px] rounded-xl border border-[#d5dbff] bg-white p-3 text-center"><span className="block text-xs text-muted">النسبة المعتمدة</span><strong className="text-3xl text-success">{focusedBooklet.acceptedTargetRate ?? focusedAnalysis.targetRate}%</strong></div>
+          <div><span className="inline-flex rounded-full bg-[#e9f6f0] px-3 py-1 text-xs font-semibold text-success">تم اعتماد الكراسة ونقلها للمتابعة</span><h2 className="mb-1 mt-3 text-xl font-bold">{focusedBooklet.project.projectName || focusedBooklet.id}</h2><p className="m-0 text-sm text-muted">{focusedBooklet.id} · {focusedBooklet.project.department || "إدارة غير محددة"}</p></div>
         </div>
         <p className="mb-0 mt-4 text-sm leading-7 text-[#303752]">{focusedAnalysis.summary}</p>
         <div className="mt-4 grid grid-cols-2 gap-3 max-[680px]:grid-cols-1">
@@ -94,7 +93,7 @@ export function TrackingDashboard() {
       </section> : null}
 
       <header className="flex items-center justify-between gap-5 max-[680px]:items-start max-[680px]:flex-col">
-        <div><h1 className="m-0 text-2xl font-bold">لوحة المتابعة</h1><p className="mt-1 text-[13.5px] text-muted">المؤشرات محسوبة من الكراسات المحفوظة وتحليلات AI، وليست بيانات تجريبية.</p></div>
+        <div><h1 className="m-0 text-2xl font-bold">لوحة المتابعة</h1><p className="mt-1 text-[13.5px] text-muted">المؤشرات محسوبة من الكراسات المحفوظة ونتائج فحص اكتمال البيانات.</p></div>
         <div className="flex gap-2 max-[680px]:w-full max-[680px]:overflow-x-auto">
           <select className="h-8 rounded-full border-0 bg-white px-3 text-xs font-medium text-brand outline-none max-[680px]:min-w-[130px] max-[680px]:flex-1" aria-label="الفترة" onChange={(event) => setPeriod(event.target.value)} value={period}><option>آخر 90 يومًا</option><option>آخر 30 يومًا</option><option>هذا العام</option></select>
           <select className="h-8 rounded-full border-0 bg-white px-3 text-xs font-medium text-brand outline-none max-[680px]:min-w-[130px] max-[680px]:flex-1" aria-label="الإدارة" onChange={(event) => setDepartment(event.target.value)} value={department}><option>كل الإدارات</option>{departments.map((item) => <option key={item}>{item}</option>)}</select>
@@ -107,7 +106,7 @@ export function TrackingDashboard() {
 
       <section className="grid grid-cols-[minmax(0,1fr)_380px] items-start gap-5 max-[1050px]:grid-cols-1">
         <article className="min-w-0 rounded-2xl border border-line bg-white px-6 py-[22px] max-[680px]:px-3.5 max-[680px]:py-[18px]">
-          <h2 className="m-0 text-[17px] font-bold">البنود التي حللها AI للمحتوى المحلي</h2>
+          <h2 className="m-0 text-[17px] font-bold">بنود الكراسات محل المتابعة</h2>
           <p className="mt-[7px] text-[13px] text-muted">مجمعة من جداول الكميات الفعلية للكراسات ضمن الفلاتر الحالية.</p>
           {opportunities.length ? <div className="mt-[18px] grid gap-[13px]">{opportunities.map((item) => <div className="grid grid-cols-[240px_minmax(120px,1fr)_40px] items-center gap-3 max-[680px]:grid-cols-[minmax(115px,1fr)_minmax(70px,1fr)_28px] max-[680px]:gap-2" key={item.name} title={item.reason}><span className="text-sm max-[680px]:text-xs">{item.name}</span><div className="h-[18px] overflow-hidden rounded-md bg-[#edeef5] [direction:ltr]"><i className="ml-auto block h-full rounded-md bg-brand" style={{ width: `${(item.count / maxOpportunityCount) * 100}%` }} /></div><strong className="text-center text-sm">{item.count || "—"}</strong></div>)}</div> : <p className="mb-0 mt-5 rounded-xl bg-[#f7f8fc] p-4 text-sm text-muted">لا توجد بنود محللة في النطاق الحالي. ستظهر هنا بعد وصول كراسة إلى شاشة الموافقات.</p>}
         </article>

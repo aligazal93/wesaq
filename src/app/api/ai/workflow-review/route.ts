@@ -79,14 +79,13 @@ function fallback(booklet: SavedBooklet, startedAt: number): WorkflowAnalysis {
     reason: row.specifications || "يحتاج البند إلى مراجعة مواصفاته",
   }));
 
-  const targetRate = clamp(15 + (completenessScore * 0.2) + (matchScore * 0.1), 15, 55);
   return {
     mode: "rules",
     generatedAt: new Date().toISOString(),
     durationMs: Date.now() - startedAt,
     summary: `تم تحليل ${booklet.quantities.length} بندًا و${booklet.scope.sections.length} أقسام من نطاق العمل لعقد ${booklet.project.contractType}.`,
-    targetRate,
-    targetRateBasis: `تقدير احتياطي محسوب من اكتمال بيانات المشروع (${completenessScore}%) وجاهزية بنود الكميات (${matchScore}%). يلزم اعتماده من المختص.`,
+    targetRate: 0,
+    targetRateBasis: "لا تُحتسب نسبة محتوى محلي من اكتمال بيانات الكراسة؛ تُحدد النسبة من المختص وفق الأساس النظامي.",
     confidence: completenessScore >= 85 ? "high" : completenessScore >= 60 ? "medium" : "low",
     completenessScore,
     matchScore,
@@ -96,7 +95,7 @@ function fallback(booklet: SavedBooklet, startedAt: number): WorkflowAnalysis {
     risks,
     recommendations,
     opportunities,
-    note: "تعذر استخدام خدمة AI الخارجية؛ عُرض تحليل احتياطي مشتق من بيانات الكراسة من دون بيانات تجريبية.",
+    note: "أُجري فحص اكتمال بقواعد تحقق محلية. لا يمثل هذا الفحص تحليل ذكاء اصطناعي أو أساسًا لتحديد نسبة محتوى محلي.",
   };
 }
 

@@ -86,7 +86,7 @@ export function QuantityTable() {
             })}</tbody>
           </table></div>
           {!items.length && <div className="quantity-empty">لم تُستخرج أصناف من الإجابات. أضف بندًا أو ارجع لتوضيح الأصناف والكميات.</div>}
-          <div className="quantity-add"><button className="button button-secondary" onClick={add} type="button">+ إضافة بند</button><button className="button button-secondary" onClick={() => void generate(true)} type="button">✦ إعادة التوليد بالـAI</button></div>
+          <div className="quantity-add"><button className="button button-secondary" onClick={add} type="button">+ إضافة بند</button><button className="button button-secondary" onClick={() => void generate(true)} type="button">إعادة بناء الجدول من الإجابات</button></div>
         </section>
       )}
       <div className="form-actions"><Link className={`button ${items.length && items.every((item) => item.item.trim() && item.quantity.trim() && item.unit.trim()) ? "button-primary" : "button-disabled"}`} aria-disabled={!items.length || items.some((item) => !item.item.trim() || !item.quantity.trim() || !item.unit.trim())} href={items.length && items.every((item) => item.item.trim() && item.quantity.trim() && item.unit.trim()) ? "/new-booklet/scope" : "#"}>متابعة إلى نطاق العمل</Link><Link className="button button-secondary" href="/new-booklet/questions">رجوع</Link></div>
