@@ -1,0 +1,18 @@
+{
+  "version": "1.0.0",
+  "currency": "SAR",
+  "valuesIncludeVat": true,
+  "thresholds": {
+    "approval": 25000000,
+    "economicParticipation": 100000000,
+    "mandatoryExemption": 3000000
+  },
+  "rules": {
+    "mandatoryList": "تطبق عند وجود بند مدرج، لكل الأنواع والقيم",
+    "nationalProductPreference": "تطبق دائمًا بنسبة 10%",
+    "smePreference": "تطبق عندما تكون القيمة أقل من حد الموافقات",
+    "additionalPreference": "لعقود التوريد وتحددها اللجنة حتى 20%",
+    "weightOrMinimum": "للخدمات والأعمال عند حد الموافقات أو أعلى وتحدد الهيئة واحدة منهما",
+    "economicParticipation": "عند حد المشاركة الاقتصادية أو أعلى مع مقاول أجنبي متوقع"
+  }
+}

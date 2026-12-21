@@ -2,12 +2,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { FigmaIcon } from "@/components/ui/icons";
 
-export type NavigationKey = "home" | "booklets" | "new" | "tracking" | "settings";
+export type NavigationKey = "home" | "booklets" | "new" | "upload" | "tracking" | "settings";
 
 const links: Array<{ key: NavigationKey; label: string; icon: string; href: string }> = [
   { key: "home", label: "الرئيسية", icon: "home", href: "/" },
   { key: "booklets", label: "كراساتي", icon: "file", href: "/booklets" },
   { key: "new", label: "كراسة جديدة", icon: "plus", href: "/new-booklet" },
+  { key: "upload", label: "رفع كراسة جاهزة", icon: "file", href: "/upload-booklet" },
   { key: "tracking", label: "لوحة المتابعة", icon: "chart", href: "/tracking" },
   { key: "settings", label: "الإعدادات", icon: "settings", href: "/settings" },
 ];

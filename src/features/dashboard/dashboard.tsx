@@ -63,7 +63,7 @@ export function Dashboard() {
   return <div className="dashboard">
     <section className="welcome-row">
       <div><h1>مساء الخير، منيرة</h1><p>{loaded ? actionCount ? `لديك ${money.format(actionCount)} ${actionCount === 1 ? "كراسة تحتاج" : "كراسات تحتاج"} إجراءك.` : "لا توجد كراسات تحتاج إجراءك حاليًا." : "جارٍ تحميل بيانات الكراسات…"}</p></div>
-      <Link className="button button-primary" href="/new-booklet">كراسة جديدة مع المساعد</Link>
+      <div className="dashboard-primary-actions"><Link className="button button-secondary" href="/upload-booklet">رفع كراسة جاهزة</Link><Link className="button button-primary" href="/new-booklet">كراسة جديدة مع المساعد</Link></div>
     </section>
 
     <section className="stats-grid" aria-label="ملخص الكراسات">

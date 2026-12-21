@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { loadSavedBooklets, type SavedBooklet, type SavedBookletStage } from "@/features/booklets/saved-booklets";
+import { downloadBlob, loadFinalFile, loadUploadedRecords, type UploadedBookletRecord } from "@/features/upload-booklet/uploaded-records";
 
 const stageDefinitions: Array<{ stage: SavedBookletStage; label: string }> = [
   { stage: "pmo", label: "لدى PMO" },
@@ -31,11 +32,22 @@ export function TrackingDashboard() {
   const [period, setPeriod] = useState("آخر 90 يومًا");
   const [department, setDepartment] = useState("كل الإدارات");
   const [selectedId, setSelectedId] = useState("");
+  const [uploadedRows, setUploadedRows] = useState<UploadedBookletRecord[]>([]);
+  const [selectedUploadedId, setSelectedUploadedId] = useState("");
+  const [downloadError, setDownloadError] = useState("");
 
   useEffect(() => {
     setRows(loadSavedBooklets());
+    setUploadedRows(loadUploadedRecords());
     setSelectedId(new URLSearchParams(window.location.search).get("booklet") || "");
+    setSelectedUploadedId(new URLSearchParams(window.location.search).get("uploaded") || "");
   }, []);
+
+  async function downloadUploaded(record: UploadedBookletRecord) {
+    const blob = await loadFinalFile(record.id);
+    if (!blob) { setDownloadError("الملف النهائي غير موجود على هذا الجهاز. أعد إنشاء المحاكاة من الملف الأصلي."); return; }
+    setDownloadError(""); downloadBlob(blob, record.outputName);
+  }
 
   const departments = useMemo(() => Array.from(new Set(rows.map((row) => row.project.department.trim()).filter(Boolean))), [rows]);
   const filteredRows = useMemo(() => {
@@ -70,6 +82,7 @@ export function TrackingDashboard() {
   const latestApproved = [...filteredRows].filter((row) => row.stage === "approved").sort((a, b) => +new Date(b.approvedAt || b.updatedAt) - +new Date(a.approvedAt || a.updatedAt))[0];
   const focusedBooklet = requestedBooklet || latestApproved;
   const focusedAnalysis = focusedBooklet?.workflowAnalysis;
+  const focusedUploaded = uploadedRows.find((row) => row.id === selectedUploadedId);
 
   const metrics = [
     { label: "الكراسات المحللة", value: String(inspectedCount), detail: `من ${filteredRows.length} كراسة في النطاق الحالي`, tone: "navy" },
@@ -80,6 +93,11 @@ export function TrackingDashboard() {
 
   return (
     <div className="mx-auto flex max-w-[1116px] flex-col gap-5 max-[680px]:w-full max-[680px]:min-w-0">
+      {focusedUploaded ? <section className="rounded-2xl border border-[#bfe4d4] bg-[#f5fcf9] p-5 shadow-card" aria-live="polite">
+        <div className="flex items-start justify-between gap-4 max-[680px]:flex-col"><div><span className="inline-flex rounded-full bg-[#dff4eb] px-3 py-1 text-xs font-semibold text-success">تم الإرسال — محاكاة</span><h2 className="mb-1 mt-3 text-xl font-bold">{focusedUploaded.projectName}</h2><p className="m-0 text-sm text-muted">{focusedUploaded.id} · أرسلها {focusedUploaded.assignedEmployee} إلى {focusedUploaded.recipient}</p></div><button className="button button-primary max-[680px]:w-full" onClick={() => downloadUploaded(focusedUploaded)}>تنزيل النسخة النهائية</button></div>
+        <div className="mt-4 grid grid-cols-4 gap-3 max-[680px]:grid-cols-2"><div className="rounded-xl bg-white p-3"><small className="text-muted">نوع العقد</small><strong className="mt-1 block text-sm">{focusedUploaded.contractType}</strong></div><div className="rounded-xl bg-white p-3"><small className="text-muted">البنود</small><strong className="mt-1 block text-sm">{focusedUploaded.itemCount}</strong></div><div className="rounded-xl bg-white p-3"><small className="text-muted">مطابقة إلزامية</small><strong className="mt-1 block text-sm">{focusedUploaded.mandatoryCount}</strong></div><div className="rounded-xl bg-white p-3"><small className="text-muted">وقت الإرسال</small><strong className="mt-1 block text-sm">{new Date(focusedUploaded.sentAt).toLocaleString("ar-SA")}</strong></div></div>
+        {downloadError ? <p className="mb-0 mt-3 text-sm text-danger">{downloadError}</p> : null}
+      </section> : null}
       {focusedBooklet?.stage === "approved" && focusedAnalysis ? <section className="rounded-2xl border border-[#bfc8ff] bg-[#f7f8ff] p-5 shadow-card" aria-live="polite">
         <div className="flex items-start justify-between gap-4 max-[680px]:flex-col">
           <div><span className="inline-flex rounded-full bg-[#e9f6f0] px-3 py-1 text-xs font-semibold text-success">تم اعتماد الكراسة ونقلها للمتابعة</span><h2 className="mb-1 mt-3 text-xl font-bold">{focusedBooklet.project.projectName || focusedBooklet.id}</h2><p className="m-0 text-sm text-muted">{focusedBooklet.id} · {focusedBooklet.project.department || "إدارة غير محددة"}</p></div>
@@ -127,6 +145,12 @@ export function TrackingDashboard() {
           const averageAge=stageRows.length?stageRows.reduce((total,row)=>total+(Date.now()-stageEnteredAt(row)),0)/stageRows.length:0;
           return <tr key={stage}><td className="border-b border-[#e8eaf3] px-3.5 py-[11px] text-right text-[13px]">{label}</td><td className="border-b border-[#e8eaf3] px-3.5 py-[11px] text-right text-[13px]">{stageRows.length}</td><td className="border-b border-[#e8eaf3] px-3.5 py-[11px] text-right text-[13px]">{stageRows.length?formatDuration(averageAge):"—"}</td><td className="border-b border-[#e8eaf3] px-3.5 py-[11px] text-right text-[13px]">{stageRows.filter((row)=>(row.returnCount||0)>0).length||"—"}</td></tr>;
         })}</tbody></table></div>
+      </section>
+
+      <section className="min-w-0 rounded-2xl border border-line bg-white px-6 py-[22px] max-[680px]:px-3.5 max-[680px]:py-[18px]">
+        <div className="mb-3.5 flex items-center justify-between gap-3"><div><h2 className="m-0 text-[17px] font-bold">الكراسات المرسلة بالمحاكاة</h2><p className="mb-0 mt-1 text-xs text-muted">سجل الكراسات المرفوعة والنسخ النهائية المحفوظة على هذا الجهاز.</p></div><span className="rounded-full bg-[#e9f6f0] px-3 py-1 text-xs text-success">{uploadedRows.length} عملية</span></div>
+        {uploadedRows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[850px] table-auto"><thead><tr><th>الرقم</th><th>المنافسة</th><th>الحالة</th><th>المستلم</th><th>تاريخ الإرسال</th><th>الملف</th></tr></thead><tbody>{uploadedRows.map((record) => <tr key={record.id}><td>{record.id}</td><td>{record.projectName}</td><td><span className="status status-approved">تم الإرسال — محاكاة</span></td><td dir="ltr">{record.recipient}</td><td>{new Date(record.sentAt).toLocaleString("ar-SA")}</td><td><button className="button button-secondary h-9" onClick={() => downloadUploaded(record)}>تنزيل</button></td></tr>)}</tbody></table></div> : <p className="mb-0 rounded-xl bg-[#f7f8fc] p-4 text-sm text-muted">لم تُرسل أي كراسة مرفوعة بالمحاكاة حتى الآن.</p>}
+        {downloadError && !focusedUploaded ? <p className="mb-0 mt-3 text-sm text-danger">{downloadError}</p> : null}
       </section>
     </div>
   );
