@@ -11,3 +11,6 @@
  ○ Compiling /api/uploaded-booklets/analyze ...
  ✓ Compiled /api/uploaded-booklets/analyze in 3.9s (381 modules)
  POST /api/uploaded-booklets/analyze 200 in 5278ms
+ ✓ Compiled in 68ms
+ ○ Compiling / ...
+ ✓ Compiled / in 19s (565 modules)

@@ -8,7 +8,7 @@ export const RULE_THRESHOLDS = {
 } as const;
 
 export function procurementChecks(data: UploadedBookletAnalysis): ProcurementCheck[] {
-  const brands = data.items.filter((item) => /\b(NetBotz|Fluke|Versiv|Cisco|Dell|HP|Huawei|Schneider|Siemens)\b/i.test(item.description));
+  const brands = data.items.filter((item) => /\b(Herman\s+Miller|Samsung|Lenovo|HP|NetBotz|Fluke|Versiv|Cisco|Dell|Huawei|Schneider|Siemens)\b/i.test(item.description));
   const duplicates: Array<[number, number]> = [];
   data.items.forEach((item, index) => data.items.slice(index + 1).forEach((other) => {
     if (item.description.trim().toLowerCase() === other.description.trim().toLowerCase()) duplicates.push([item.no, other.no]);

@@ -47,7 +47,13 @@ export function UploadBookletFlow() {
   }
 
   function neutralize(itemNo: number) {
-    setAnalysis((current) => current ? { ...current, items: current.items.map((item) => item.no === itemNo ? { ...item, description: item.description.replace(/NetBotz/gi, "نظام مراقبة الرفوف").replace(/Fluke Versiv DSX-8000/gi, "جهاز تحليل واعتماد الكابلات") } : item) } : current);
+    setAnalysis((current) => current ? { ...current, items: current.items.map((item) => item.no === itemNo ? { ...item, description: item.description
+      .replace(/Herman\s+Miller\s+Aeron/gi, "كرسي مكتبي مريح أو ما يعادله")
+      .replace(/Samsung/gi, "من علامة تجارية معتمدة أو ما يعادلها")
+      .replace(/Lenovo\s+ThinkPad\s*T14/gi, "حاسب محمول للأعمال أو ما يعادله")
+      .replace(/HP\s+LaserJet\s+Pro/gi, "طابعة ليزر متعددة المهام أو ما يعادلها")
+      .replace(/NetBotz/gi, "نظام مراقبة الرفوف")
+      .replace(/Fluke Versiv DSX-8000/gi, "جهاز تحليل واعتماد الكابلات") } : item) } : current);
   }
 
   function mergeDuplicate() {

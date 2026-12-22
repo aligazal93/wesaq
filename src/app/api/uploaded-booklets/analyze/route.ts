@@ -15,12 +15,75 @@ function normalizeItems(value: unknown): UploadedBoqItem[] {
   }).filter((row) => row.description);
 }
 
-async function extractText(file: File) {
+function plainCell(value: string) {
+  return value
+    .replace(/<br\s*\/?\s*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function numberValue(value: string) {
+  const normalized = value.replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replace(/[,،]/g, "");
+  return Number(normalized.match(/\d+(?:\.\d+)?/)?.[0] || 0);
+}
+
+function extractBoqFromHtml(html: string): UploadedBoqItem[] {
+  const tables = html.match(/<table\b[\s\S]*?<\/table>/gi) || [];
+  for (const table of tables) {
+    const rows = (table.match(/<tr\b[\s\S]*?<\/tr>/gi) || []).map((row) =>
+      (row.match(/<t[dh]\b[\s\S]*?<\/t[dh]>/gi) || []).map(plainCell),
+    );
+    const headerIndex = rows.findIndex((row) => row.some((cell) => /البند|الوصف|المواصفات/.test(cell)) && row.some((cell) => /الكمية/.test(cell)));
+    if (headerIndex < 0) continue;
+    const headers = rows[headerIndex];
+    const find = (pattern: RegExp) => headers.findIndex((cell) => pattern.test(cell));
+    const noIndex = find(/الرقم|م|تسلسل/);
+    const categoryIndex = find(/الفئة|التصنيف/);
+    const descriptionIndex = find(/البند|الوصف|المواصفات/);
+    const unitIndex = find(/وحدة/);
+    const qtyIndex = find(/الكمية/);
+    const listedIndex = find(/القائمة الإلزامية|منتج.*إلزام/);
+    const codeIndex = find(/الرمز|الكود/);
+    if (descriptionIndex < 0 || qtyIndex < 0) continue;
+    const items = rows.slice(headerIndex + 1).map((row, index): UploadedBoqItem | null => {
+      const description = row[descriptionIndex]?.trim() || "";
+      if (!description || /البند|الوصف|المواصفات/.test(description)) return null;
+      const code = codeIndex >= 0 ? row[codeIndex]?.trim() || "" : "";
+      const listedText = listedIndex >= 0 ? row[listedIndex]?.trim() || "" : "";
+      return {
+        no: noIndex >= 0 ? numberValue(row[noIndex] || "") || index + 1 : index + 1,
+        category: categoryIndex >= 0 ? row[categoryIndex]?.trim() || "" : "",
+        description,
+        unit: unitIndex >= 0 ? row[unitIndex]?.trim() || "" : "",
+        qty: numberValue(row[qtyIndex] || ""),
+        listed: Boolean(code || /^(نعم|yes)$/i.test(listedText)),
+        code,
+        officialName: "",
+        selected: true,
+      };
+    }).filter((row): row is UploadedBoqItem => Boolean(row));
+    if (items.length) return items;
+  }
+  return [];
+}
+
+async function extractDocument(file: File) {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (file.name.toLowerCase().endsWith(".docx")) return (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value;
+  if (file.name.toLowerCase().endsWith(".docx")) {
+    const buffer = Buffer.from(bytes);
+    const [raw, converted] = await Promise.all([mammoth.extractRawText({ buffer }), mammoth.convertToHtml({ buffer })]);
+    return { text: raw.value, items: extractBoqFromHtml(converted.value) };
+  }
   const { PDFParse } = await import("pdf-parse");
   const parser = new PDFParse({ data: bytes });
-  try { return (await parser.getText()).text; } finally { await parser.destroy(); }
+  try { return { text: (await parser.getText()).text, items: [] as UploadedBoqItem[] }; } finally { await parser.destroy(); }
 }
 
 export async function POST(request: Request) {
@@ -39,8 +102,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "sample", name: "مشروع توسعة مركز بيانات واحة التجريبي", entity: "الهيئة الوطنية التجريبية للخدمات الرقمية", durationMonths: 36, location: "مركز بيانات واحة، حي الملقا، طريق الملك فهد، المبنى D، الرياض", contractType: "", estimatedValue: 0, foreignContractorExpected: null, items: sampleItems } satisfies UploadedBookletAnalysis);
   }
 
-  let text = "";
-  try { text = await extractText(file); } catch { return NextResponse.json({ error: "تعذر قراءة الملف. تأكد أنه غير مشفر ويحتوي على نص." }, { status: 422 }); }
+  let text = ""; let localItems: UploadedBoqItem[] = [];
+  try { ({ text, items: localItems } = await extractDocument(file)); } catch { return NextResponse.json({ error: "تعذر قراءة الملف. تأكد أنه غير مشفر ويحتوي على نص." }, { status: 422 }); }
   if (lower.endsWith(".pdf") && text.replace(/\s/g, "").length < 120) return NextResponse.json({ error: "هذا الملف يبدو PDF ممسوحًا ضوئيًا. الملفات المصورة غير مدعومة في هذه المرحلة." }, { status: 422 });
 
   if (/SIM-NQ-0001/i.test(file.name) || text.includes("مشروع توسعة مركز بيانات واحة التجريبي")) {
@@ -61,9 +124,10 @@ export async function POST(request: Request) {
       const parsed = JSON.parse(payload.choices?.[0]?.message?.content || "{}") as Record<string, unknown>;
       const parsedContract = String(parsed.contractType || "");
       const contractType: UploadedBookletAnalysis["contractType"] = parsedContract === "توريد" || parsedContract === "خدمات" || parsedContract === "أعمال" ? parsedContract : "";
-      return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "ai", name: String(parsed.name || ""), entity: String(parsed.entity || ""), durationMonths: Number(parsed.durationMonths || 0), location: String(parsed.location || ""), contractType, estimatedValue: 0, foreignContractorExpected: null, items: normalizeItems(parsed.items) } satisfies UploadedBookletAnalysis);
+      const aiItems = normalizeItems(parsed.items);
+      return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "ai", name: String(parsed.name || ""), entity: String(parsed.entity || ""), durationMonths: Number(parsed.durationMonths || 0), location: String(parsed.location || ""), contractType, estimatedValue: 0, foreignContractorExpected: null, items: aiItems.length ? aiItems : localItems } satisfies UploadedBookletAnalysis);
     } catch (error) { console.error("Uploaded booklet AI analysis failed", error); }
   }
 
-  return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "rules", name: text.match(/اسم المنافسة\s*[:：]?\s*([^\n]+)/)?.[1]?.trim() || file.name.replace(/\.(docx|pdf)$/i, ""), entity: "", durationMonths: Number(text.match(/مدة العقد\s*[:：]?\s*(\d+)/)?.[1] || 0), location: text.match(/مكان تنفيذ[^\n]*\s*[:：]?\s*([^\n]+)/)?.[1]?.trim() || "", contractType: "", estimatedValue: 0, foreignContractorExpected: null, items: [] } satisfies UploadedBookletAnalysis);
+  return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "rules", name: text.match(/اسم المنافسة\s*[:：]?\s*([^\n]+)/)?.[1]?.trim() || file.name.replace(/\.(docx|pdf)$/i, ""), entity: text.match(/^([^\n]+)\s*\nنموذج كراسة/m)?.[1]?.trim() || "", durationMonths: Number(text.match(/مدة العقد\s*[:：]?\s*(\d+)/)?.[1] || 0), location: text.match(/مكان تنفيذ الأعمال\s*\n([^\n]+)/)?.[1]?.trim() || "", contractType: "", estimatedValue: 0, foreignContractorExpected: null, items: localItems } satisfies UploadedBookletAnalysis);
 }
