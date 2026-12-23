@@ -20,7 +20,6 @@ export type UploadedBookletAnalysis = {
   location: string;
   contractType: "" | "توريد" | "خدمات" | "أعمال";
   estimatedValue: number;
-  foreignContractorExpected: boolean | null;
   items: UploadedBoqItem[];
 };
 

@@ -10,21 +10,24 @@ export type ProjectDraft = {
   needDescription: string; isDivisible: "" | "نعم" | "لا";
   etimadNumber: string; sector: string; specialistNotes: string;
   epmosProjectId: string; epmosProgram: string; epmosPortfolio: string; epmosClassification: string;
-  isForeignContractor: "" | "نعم" | "لا";
 };
 
 export const emptyProjectDraft: ProjectDraft = {
   projectName: "", department: "", estimatedBudget: "", duration: "", contractType: "توريد",
   expectedStartDate: "", location: "", needDescription: "",
   isDivisible: "", etimadNumber: "", sector: "", specialistNotes: "",
-  epmosProjectId: "", epmosProgram: "", epmosPortfolio: "", epmosClassification: "", isForeignContractor: "",
+  epmosProjectId: "", epmosProgram: "", epmosPortfolio: "", epmosClassification: "",
 };
 
 export function loadProjectDraft(): ProjectDraft {
   if (typeof window === "undefined") return emptyProjectDraft;
   const saved = window.localStorage.getItem(BOOKLET_DRAFT_KEY);
   if (!saved) return emptyProjectDraft;
-  try { return { ...emptyProjectDraft, ...(JSON.parse(saved) as Partial<ProjectDraft>) }; }
+  try {
+    const parsed = JSON.parse(saved) as Record<string, unknown>;
+    const supported = Object.fromEntries(Object.entries(parsed).filter(([key]) => key in emptyProjectDraft)) as Partial<ProjectDraft>;
+    return { ...emptyProjectDraft, ...supported };
+  }
   catch { return emptyProjectDraft; }
 }
 

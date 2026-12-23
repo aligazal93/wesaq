@@ -1,18 +1,30 @@
 {
-  "version": "1.0.0",
-  "currency": "SAR",
+  "version": "0.8",
+  "updated": "2026-12-21",
   "valuesIncludeVat": true,
   "thresholds": {
     "approval": 25000000,
-    "economicParticipation": 100000000,
     "mandatoryExemption": 3000000
   },
-  "rules": {
-    "mandatoryList": "تطبق عند وجود بند مدرج، لكل الأنواع والقيم",
-    "nationalProductPreference": "تطبق دائمًا بنسبة 10%",
-    "smePreference": "تطبق عندما تكون القيمة أقل من حد الموافقات",
-    "additionalPreference": "لعقود التوريد وتحددها اللجنة حتى 20%",
-    "weightOrMinimum": "للخدمات والأعمال عند حد الموافقات أو أعلى وتحدد الهيئة واحدة منهما",
-    "economicParticipation": "عند حد المشاركة الاقتصادية أو أعلى مع مقاول أجنبي متوقع"
+  "mechanisms": {
+    "mandatoryList": { "condition": "تنطبق عند وجود بند مدرج، لكل الأنواع والقيم" },
+    "nationalProductPreference": { "condition": "تنطبق دائمًا بنسبة 10%" },
+    "smePreference": {
+      "condition": "تنطبق للخدمات والأعمال فقط عندما تكون القيمة أقل من 25 مليون ريال شاملة الضريبة",
+      "excludesSupply": true
+    },
+    "additionalPreference": { "condition": "لعقود التوريد وتحددها اللجنة حتى 20%" },
+    "weightOrMinimum": { "condition": "للخدمات والأعمال عند 25 مليون ريال أو أكثر، وتحدد الهيئة آلية واحدة منهما" }
+  },
+  "annexes": {
+    "mandatoryList": "القائمة الإلزامية",
+    "pricePreference": "الشروط والأحكام لآلية التفضيل السعري للمنتج الوطني",
+    "weight": "الشروط والأحكام لآلية وزن المحتوى المحلي في التقييم المالي (مستوى المنشأة)",
+    "minimum": "الشروط والأحكام لآلية الحد الأدنى المطلوب للمحتوى المحلي"
+  },
+  "lcgpaReferral": {
+    "condition": "أي كراسة قيمتها 25 مليون ريال أو أكثر شاملة الضريبة تُحال للهيئة مهما كان نوع العقد",
+    "inclusive": true,
+    "beforeManager": true
   }
 }

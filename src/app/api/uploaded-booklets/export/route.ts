@@ -6,6 +6,7 @@ import JSZip from "jszip";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { UploadedBookletAnalysis, UploadMechanism } from "@/features/upload-booklet/types";
+import { buildSectionNine, LocalContentSection } from "@/features/upload-booklet/local-content-texts";
 
 export const runtime = "nodejs";
 
@@ -43,7 +44,27 @@ function replaceParagraphText(paragraphXml: string, value: string) {
   });
 }
 
-function updateOriginalDocumentXml(xml: string, body: ExportBody, selected: UploadMechanism[], annexes: string[]) {
+function sectionParagraphXml(text: string, heading = false) {
+  return `<w:p><w:pPr><w:bidi/>${heading ? "<w:keepNext/><w:spacing w:before=\"180\" w:after=\"80\"/>" : "<w:spacing w:after=\"100\"/>"}</w:pPr><w:r><w:rPr><w:rtl/>${heading ? "<w:b/>" : ""}</w:rPr><w:t xml:space="preserve">${encodeXml(text)}</w:t></w:r></w:p>`;
+}
+
+function sectionNineXml(sections: LocalContentSection[]) {
+  return sections.map((section) => [sectionParagraphXml(section.heading, true), ...section.paragraphs.map((paragraph) => sectionParagraphXml(paragraph))].join("")).join("");
+}
+
+function replaceSectionNine(xml: string, sections: LocalContentSection[]) {
+  const paragraphs = Array.from(xml.matchAll(/<w:p\b[\s\S]*?<\/w:p>/g));
+  const headingIndexes = paragraphs.map((paragraph, index) => /القسم التاسع\s*[:：]?\s*متطلبات المحتوى المحلي/.test(xmlText(paragraph[0])) ? index : -1).filter((index) => index >= 0);
+  const headingIndex = headingIndexes.at(-1);
+  if (headingIndex === undefined) return xml;
+  const nextIndex = paragraphs.findIndex((paragraph, index) => index > headingIndex && /القسم العاشر\s*[:：]?/.test(xmlText(paragraph[0])));
+  if (nextIndex < 0) return xml;
+  const start = (paragraphs[headingIndex].index || 0) + paragraphs[headingIndex][0].length;
+  const end = paragraphs[nextIndex].index || start;
+  return `${xml.slice(0, start)}${sectionNineXml(sections)}${xml.slice(end)}`;
+}
+
+function updateOriginalDocumentXml(xml: string, body: ExportBody, annexes: string[]) {
   let quantityTableUpdated = false;
   let updated = xml.replace(/<w:tbl\b[\s\S]*?<\/w:tbl>/g, (tableXml) => {
     if (quantityTableUpdated) return tableXml;
@@ -73,13 +94,7 @@ function updateOriginalDocumentXml(xml: string, body: ExportBody, selected: Uplo
     return result;
   });
 
-  const mechanismsText = selected.map((item) => `${item.label}: ${item.reason}`).join("؛ ");
-  const authorityText = body.authorityResponse ? ` إفادة الهيئة: ${body.authorityResponse}` : "";
-  updated = updated.replace(/<w:p\b[\s\S]*?<\/w:p>/g, (paragraphXml) =>
-    /يُستكمل من إدارة المنافسات|يستكمل من إدارة المنافسات/.test(xmlText(paragraphXml))
-      ? replaceParagraphText(paragraphXml, `${mechanismsText}${authorityText}`)
-      : paragraphXml,
-  );
+  updated = replaceSectionNine(updated, buildSectionNine(body.analysis, body.selectedIds, body.authorityResponse));
   if (annexes.length) {
     updated = updated.replace(/<w:p\b[\s\S]*?<\/w:p>/g, (paragraphXml) =>
       /ملاحق المحتوى المحلي/.test(xmlText(paragraphXml)) && /تضاف|تُضاف/.test(xmlText(paragraphXml))
@@ -90,17 +105,17 @@ function updateOriginalDocumentXml(xml: string, body: ExportBody, selected: Uplo
   return updated;
 }
 
-async function exportDocx(original: File, body: ExportBody, selected: UploadMechanism[], annexes: string[]) {
+async function exportDocx(original: File, body: ExportBody, annexes: string[]) {
   const zip = await JSZip.loadAsync(await original.arrayBuffer());
   const documentFile = zip.file("word/document.xml");
   if (!documentFile) throw new Error("Invalid DOCX: word/document.xml is missing");
   const xml = await documentFile.async("string");
-  zip.file("word/document.xml", updateOriginalDocumentXml(xml, body, selected, annexes));
+  zip.file("word/document.xml", updateOriginalDocumentXml(xml, body, annexes));
   const buffer = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
   return new NextResponse(buffer, { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Content-Disposition": `attachment; filename="updated-booklet-${Date.now()}.docx"` } });
 }
 
-async function exportPdf(original: File, body: ExportBody, selected: UploadMechanism[], annexes: string[]) {
+async function exportPdf(original: File, body: ExportBody, annexes: string[]) {
   const pdf = await PDFDocument.load(await original.arrayBuffer());
   pdf.registerFontkit(fontkit);
   const fontBytes = await readFile(path.join(process.cwd(), "public", "assets", "readex-pro.ttf"));
@@ -108,14 +123,16 @@ async function exportPdf(original: File, body: ExportBody, selected: UploadMecha
   const width = 595; const height = 842; const margin = 48; const size = 12; const lineHeight = 22;
   let page = pdf.addPage([width, height]); let y = height - margin;
   const line = (text: string, fontSize = size, color = rgb(0.05, 0.07, 0.2)) => {
-    if (y < margin + lineHeight) { page = pdf.addPage([width, height]); y = height - margin; }
-    const safe = text.length > 105 ? `${text.slice(0, 102)}…` : text;
-    page.drawText(safe, { x: Math.max(margin, width - margin - font.widthOfTextAtSize(safe, fontSize)), y, size: fontSize, font, color });
-    y -= fontSize + 10;
+    const chunks = text.match(/.{1,90}(?:\s|$)|.{1,90}/g) || [text];
+    chunks.forEach((chunk) => {
+      if (y < margin + lineHeight) { page = pdf.addPage([width, height]); y = height - margin; }
+      const safe = chunk.trim();
+      page.drawText(safe, { x: Math.max(margin, width - margin - font.widthOfTextAtSize(safe, fontSize)), y, size: fontSize, font, color });
+      y -= fontSize + 10;
+    });
   };
   line("القسم التاسع: متطلبات المحتوى المحلي", 19, rgb(0.08, 0.3, 0.24)); y -= 5;
-  selected.forEach((item) => { line(item.label, 14); line(item.reason, 10, rgb(0.3, 0.33, 0.45)); line(`المرجع: ${item.reference}`, 9, rgb(0.42, 0.45, 0.55)); y -= 7; });
-  if (body.authorityResponse) { line("إفادة الهيئة (محاكاة)", 14); line(body.authorityResponse, 10); }
+  buildSectionNine(body.analysis, body.selectedIds, body.authorityResponse).forEach((section) => { line(section.heading, 14); section.paragraphs.forEach((paragraph) => line(paragraph, 10, rgb(0.3, 0.33, 0.45))); y -= 7; });
   y -= 12; line("بيانات منتجات القائمة الإلزامية", 17, rgb(0.08, 0.3, 0.24));
   body.analysis.items.filter((item) => item.listed).forEach((item) => line(`${item.no} - ${item.officialName || item.description} - الرمز: ${item.code}`, 9));
   y -= 12; line("القسم الحادي عشر: ملاحق المحتوى المحلي", 17, rgb(0.08, 0.3, 0.24));
@@ -134,19 +151,19 @@ export async function POST(request: Request) {
   const selected = body.mechanisms.filter((item) => body.selectedIds.includes(item.id));
   if (!body.analysis?.items?.length || !selected.length) return NextResponse.json({ error: "بيانات التصدير غير مكتملة." }, { status: 400 });
   const annexes = Array.from(new Set(selected.flatMap((item) => item.annexes)));
+  const sectionNine = buildSectionNine(body.analysis, body.selectedIds, body.authorityResponse);
   if (body.analysis.sourceType === "pdf") {
     if (!original) return NextResponse.json({ error: "ملف PDF الأصلي مطلوب لإنشاء النسخة المدمجة." }, { status: 400 });
-    return exportPdf(original, body, selected, annexes);
+    return exportPdf(original, body, annexes);
   }
-  if (original) return exportDocx(original, body, selected, annexes);
+  if (original) return exportDocx(original, body, annexes);
   const document = new Document({ sections: [{ properties: {}, children: [
     new Paragraph({ heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER, children: [new TextRun(body.analysis.name || "الكراسة المحدثة")] }),
     new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun(`الجهة: ${body.analysis.entity || "غير محددة"}`)] }),
     new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun(`مدة العقد: ${body.analysis.durationMonths || "—"} شهرًا`)] }),
     new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun(`مكان التنفيذ: ${body.analysis.location || "غير محدد"}`)] }),
     new Paragraph({ heading: HeadingLevel.HEADING_1, alignment: AlignmentType.RIGHT, children: [new TextRun("القسم التاسع: متطلبات المحتوى المحلي")] }),
-    ...selected.flatMap((item) => [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: item.label, bold: true })] }), new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun(`${item.reason} المرجع: ${item.reference}`)] })]),
-    ...(body.authorityResponse ? [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun(`إفادة الهيئة (محاكاة): ${body.authorityResponse}`)] })] : []),
+    ...sectionNine.flatMap((section) => [new Paragraph({ heading: HeadingLevel.HEADING_2, alignment: AlignmentType.RIGHT, children: [new TextRun(section.heading)] }), ...section.paragraphs.map((paragraph) => new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun(paragraph)] }))]),
     new Paragraph({ heading: HeadingLevel.HEADING_1, alignment: AlignmentType.RIGHT, children: [new TextRun("جدول الكميات")]}),
     new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [
       new TableRow({ tableHeader: true, children: [cell("الرقم", true), cell("الوصف", true), cell("الوحدة", true), cell("الكمية", true), cell("منتج من القائمة الإلزامية", true), cell("الرمز", true)] }),

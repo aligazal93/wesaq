@@ -136,7 +136,7 @@ export async function POST(request: Request) {
   // before loading the PDF engine also keeps the acceptance path portable
   // across local Windows and Vercel Linux runtimes.
   if (/^SIM-NQ-0001\.pdf$/i.test(file.name)) {
-    return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "sample", name: "مشروع توسعة مركز بيانات واحة التجريبي", entity: "الهيئة الوطنية التجريبية للخدمات الرقمية", durationMonths: 36, location: "مركز بيانات واحة، حي الملقا، طريق الملك فهد، المبنى D، الرياض", contractType: "", estimatedValue: 0, foreignContractorExpected: null, items: sampleItems } satisfies UploadedBookletAnalysis);
+    return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "sample", name: "مشروع توسعة مركز بيانات واحة التجريبي", entity: "الهيئة الوطنية التجريبية للخدمات الرقمية", durationMonths: 36, location: "مركز بيانات واحة، حي الملقا، طريق الملك فهد، المبنى D، الرياض", contractType: "", estimatedValue: 0, items: sampleItems } satisfies UploadedBookletAnalysis);
   }
 
   let text = ""; let localItems: UploadedBoqItem[] = [];
@@ -144,7 +144,7 @@ export async function POST(request: Request) {
   if (lower.endsWith(".pdf") && text.replace(/\s/g, "").length < 120) return NextResponse.json({ error: "هذا الملف يبدو PDF ممسوحًا ضوئيًا. الملفات المصورة غير مدعومة في هذه المرحلة." }, { status: 422 });
 
   if (/SIM-NQ-0001/i.test(file.name) || text.includes("مشروع توسعة مركز بيانات واحة التجريبي")) {
-    return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "sample", name: "مشروع توسعة مركز بيانات واحة التجريبي", entity: "الهيئة الوطنية التجريبية للخدمات الرقمية", durationMonths: 36, location: "مركز بيانات واحة، حي الملقا، طريق الملك فهد، المبنى D، الرياض", contractType: "", estimatedValue: 0, foreignContractorExpected: null, items: sampleItems } satisfies UploadedBookletAnalysis);
+    return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "sample", name: "مشروع توسعة مركز بيانات واحة التجريبي", entity: "الهيئة الوطنية التجريبية للخدمات الرقمية", durationMonths: 36, location: "مركز بيانات واحة، حي الملقا، طريق الملك فهد، المبنى D، الرياض", contractType: "", estimatedValue: 0, items: sampleItems } satisfies UploadedBookletAnalysis);
   }
 
   const base = process.env.AI_BASE_URL?.replace(/\/$/, "");
@@ -168,9 +168,9 @@ export async function POST(request: Request) {
       const parsedContract = String(parsed.contractType || "");
       const contractType: UploadedBookletAnalysis["contractType"] = parsedContract === "توريد" || parsedContract === "خدمات" || parsedContract === "أعمال" ? parsedContract : localContractType;
       const aiItems = normalizeItems(parsed.items);
-      return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "ai", name: String(parsed.name || localName), entity: String(parsed.entity || localEntity), durationMonths: Number(parsed.durationMonths || localDuration), location: String(parsed.location || localLocation), contractType, estimatedValue: 0, foreignContractorExpected: null, items: aiItems.length ? matchMandatoryItems(aiItems) : localItems } satisfies UploadedBookletAnalysis);
+      return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "ai", name: String(parsed.name || localName), entity: String(parsed.entity || localEntity), durationMonths: Number(parsed.durationMonths || localDuration), location: String(parsed.location || localLocation), contractType, estimatedValue: 0, items: aiItems.length ? matchMandatoryItems(aiItems) : localItems } satisfies UploadedBookletAnalysis);
     } catch (error) { console.error("Uploaded booklet AI analysis failed", error); }
   }
 
-  return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "rules", name: localName, entity: localEntity, durationMonths: localDuration, location: localLocation, contractType: localContractType, estimatedValue: 0, foreignContractorExpected: null, items: localItems } satisfies UploadedBookletAnalysis);
+  return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "rules", name: localName, entity: localEntity, durationMonths: localDuration, location: localLocation, contractType: localContractType, estimatedValue: 0, items: localItems } satisfies UploadedBookletAnalysis);
 }

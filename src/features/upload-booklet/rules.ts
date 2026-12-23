@@ -3,7 +3,6 @@ import rulesConfig from "@/config/rules.json";
 
 export const RULE_THRESHOLDS = {
   approval: rulesConfig.thresholds.approval,
-  economicParticipation: rulesConfig.thresholds.economicParticipation,
   mandatoryExemption: rulesConfig.thresholds.mandatoryExemption,
 } as const;
 
@@ -25,14 +24,17 @@ export function evaluateUploadMechanisms(data: UploadedBookletAnalysis): UploadM
   const high = data.estimatedValue >= RULE_THRESHOLDS.approval;
   const hasMandatory = data.items.some((item) => item.listed);
   const worksOrServices = data.contractType === "أعمال" || data.contractType === "خدمات";
-  const economic = data.estimatedValue >= RULE_THRESHOLDS.economicParticipation && data.foreignContractorExpected === true;
+  const sme = worksOrServices && !high;
   return [
-    { id: "mandatory", label: "القائمة الإلزامية", status: hasMandatory ? "applies" : "not-applies", reason: hasMandatory ? "توجد بنود مطابقة للقائمة الإلزامية." : "لا توجد بنود مطابقة.", reference: "القائمة الإلزامية للجهات الحكومية", annexes: hasMandatory ? ["ملحق القائمة الإلزامية"] : [] },
-    { id: "national", label: "التفضيل السعري للمنتج الوطني (10%)", status: "applies", reason: "ينطبق على جميع المنافسات.", reference: "لائحة تفضيل المحتوى المحلي والمنشآت الصغيرة والمتوسطة", annexes: ["ملحق التفضيل السعري للمنتج الوطني"] },
-    { id: "sme", label: "تفضيل المنشآت الصغيرة والمتوسطة", status: data.estimatedValue < RULE_THRESHOLDS.approval ? "applies" : "not-applies", reason: data.estimatedValue < RULE_THRESHOLDS.approval ? "القيمة أقل من 25 مليون ريال شاملة الضريبة." : "القيمة 25 مليون ريال أو أكثر.", reference: "لائحة تفضيل المحتوى المحلي والمنشآت الصغيرة والمتوسطة", annexes: data.estimatedValue < RULE_THRESHOLDS.approval ? ["ملحق تفضيل المنشآت الصغيرة والمتوسطة"] : [] },
+    { id: "mandatory", label: "القائمة الإلزامية", status: hasMandatory ? "applies" : "not-applies", reason: hasMandatory ? "توجد بنود مطابقة للقائمة الإلزامية." : "لا توجد بنود مطابقة.", reference: "القائمة الإلزامية للجهات الحكومية", annexes: hasMandatory ? [rulesConfig.annexes.mandatoryList] : [] },
+    { id: "national", label: "التفضيل السعري للمنتج الوطني (10%)", status: "applies", reason: "ينطبق على جميع المنافسات.", reference: "لائحة تفضيل المحتوى المحلي والمنشآت الصغيرة والمتوسطة", annexes: [rulesConfig.annexes.pricePreference] },
+    { id: "sme", label: "تفضيل المنشآت الصغيرة والمتوسطة", status: sme ? "applies" : "not-applies", reason: sme ? "عقد خدمات أو أعمال بقيمة أقل من 25 مليون ريال شاملة الضريبة." : data.contractType === "توريد" ? "لا تنطبق على عقود التوريد مهما كانت القيمة." : "القيمة 25 مليون ريال أو أكثر.", reference: "لائحة تفضيل المحتوى المحلي والمنشآت الصغيرة والمتوسطة", annexes: [] },
     { id: "additional", label: "التفضيل الإضافي (حتى 20%)", status: data.contractType === "توريد" ? "decision" : "not-applies", reason: data.contractType === "توريد" ? "عقد توريد؛ تحدد اللجنة تطبيق النسبة." : "يطبق على عقود التوريد فقط.", reference: "ضوابط التفضيل الإضافي للمنتج الوطني", annexes: [] },
-    { id: "weight", label: "وزن المحتوى المحلي في التقييم المالي (مستوى المنشأة)", status: worksOrServices && high ? "decision" : "not-applies", reason: worksOrServices && high ? "عقد خدمات/أعمال بقيمة 25 مليون ريال أو أكثر؛ تحدد الهيئة الوزن أو الحد الأدنى." : "لا تنطبق شروط القيمة ونوع العقد.", reference: "آلية وزن المحتوى المحلي في التقييم المالي", annexes: worksOrServices && high ? ["ملحق وزن المحتوى المحلي في التقييم المالي"] : [] },
-    { id: "minimum", label: "الحد الأدنى للمحتوى المحلي", status: worksOrServices && high ? "decision" : "not-applies", reason: worksOrServices && high ? "بديل عن الوزن، وتحدد الهيئة النسبة من الدراسة." : "لا تنطبق شروط القيمة ونوع العقد.", reference: "آلية الحد الأدنى المطلوب للمحتوى المحلي", annexes: worksOrServices && high ? ["ملحق الحد الأدنى المطلوب للمحتوى المحلي"] : [] },
-    { id: "economic", label: "المشاركة الاقتصادية", status: economic ? "decision" : "not-applies", reason: economic ? "القيمة 100 مليون ريال أو أكثر والمقاول المتوقع أجنبي؛ يلزم إفادة الهيئة." : "تتطلب قيمة 100 مليون فأكثر ومقاولًا أجنبيًا متوقعًا.", reference: "ضوابط المشاركة الاقتصادية", annexes: economic ? ["ملحق المشاركة الاقتصادية", "نموذج الالتزام بالمشاركة الاقتصادية"] : [] },
+    { id: "weight", label: "وزن المحتوى المحلي في التقييم المالي (مستوى المنشأة)", status: worksOrServices && high ? "decision" : "not-applies", reason: worksOrServices && high ? "عقد خدمات أو أعمال بقيمة 25 مليون ريال أو أكثر؛ تحدد الهيئة الوزن أو الحد الأدنى." : "لا تنطبق شروط القيمة ونوع العقد.", reference: "آلية وزن المحتوى المحلي في التقييم المالي", annexes: worksOrServices && high ? [rulesConfig.annexes.weight] : [] },
+    { id: "minimum", label: "الحد الأدنى للمحتوى المحلي", status: worksOrServices && high ? "decision" : "not-applies", reason: worksOrServices && high ? "بديل عن الوزن، وتحدد الهيئة النسبة من دراسة الحد الأدنى." : "لا تنطبق شروط القيمة ونوع العقد.", reference: "آلية الحد الأدنى المطلوب للمحتوى المحلي", annexes: worksOrServices && high ? [rulesConfig.annexes.minimum] : [] },
   ];
+}
+
+export function requiresAuthorityReferral(data: UploadedBookletAnalysis) {
+  return data.estimatedValue >= RULE_THRESHOLDS.approval;
 }
