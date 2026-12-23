@@ -24,6 +24,11 @@ const items = list.items as MandatoryListItem[];
 
 export const mandatoryListSource = list._source;
 
+export function mandatoryItemByCode(code: string): MandatoryMatch | null {
+  const item = items.find((candidate) => candidate.c === code);
+  return item ? { code: item.c, officialName: item.n, sector: item.s, description: item.d || "", score: 1, reason: "مطابقة مباشرة بالرمز" } : null;
+}
+
 export function normalizeArabic(value: string) {
   return value
     .toLowerCase()

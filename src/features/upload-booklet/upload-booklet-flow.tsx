@@ -48,10 +48,10 @@ export function UploadBookletFlow() {
 
   function neutralize(itemNo: number) {
     setAnalysis((current) => current ? { ...current, items: current.items.map((item) => item.no === itemNo ? { ...item, description: item.description
-      .replace(/Herman\s+Miller\s+Aeron/gi, "كرسي مكتبي مريح أو ما يعادله")
-      .replace(/Samsung/gi, "من علامة تجارية معتمدة أو ما يعادلها")
-      .replace(/Lenovo\s+ThinkPad\s*T14/gi, "حاسب محمول للأعمال أو ما يعادله")
-      .replace(/HP\s+LaserJet\s+Pro/gi, "طابعة ليزر متعددة المهام أو ما يعادلها")
+      .replace(/كراسي مكتبية\s+Herman\s+Miller\s+Aeron\s+قابلة لتعديل الارتفاع/gi, "كراسي مكتبية مريحة قابلة لتعديل الارتفاع أو ما يعادلها")
+      .replace(/شاشات عرض\s+Samsung\s+75\s*بوصة\s+لقاعات الاجتماعات/gi, "شاشات عرض 75 بوصة لقاعات الاجتماعات أو ما يعادلها")
+      .replace(/حاسب محمول\s+Lenovo\s+ThinkPad\s*T14[،,]?/gi, "حاسب محمول للأعمال،")
+      .replace(/طابعات ليزر متعددة المهام\s+HP\s+LaserJet\s+Pro/gi, "طابعات ليزر متعددة المهام أو ما يعادلها")
       .replace(/NetBotz/gi, "نظام مراقبة الرفوف")
       .replace(/Fluke Versiv DSX-8000/gi, "جهاز تحليل واعتماد الكابلات") } : item) } : current);
   }
@@ -74,7 +74,7 @@ export function UploadBookletFlow() {
     if (!analysis) return;
     const exportData = { analysis, mechanisms, selectedIds, authorityResponse };
     let response: Response;
-    if (analysis.sourceType === "pdf" && file) { const form = new FormData(); form.append("file", file); form.append("data", JSON.stringify(exportData)); response = await fetch("/api/uploaded-booklets/export", { method: "POST", body: form }); }
+    if (file) { const form = new FormData(); form.append("file", file); form.append("data", JSON.stringify(exportData)); response = await fetch("/api/uploaded-booklets/export", { method: "POST", body: form }); }
     else response = await fetch("/api/uploaded-booklets/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(exportData) });
     if (!response.ok) { setError("تعذر إنشاء الملف النهائي."); return; }
     return response.blob();

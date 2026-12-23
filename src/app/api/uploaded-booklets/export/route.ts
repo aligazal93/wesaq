@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
 import { PDFDocument, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
+import JSZip from "jszip";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { UploadedBookletAnalysis, UploadMechanism } from "@/features/upload-booklet/types";
@@ -11,6 +12,93 @@ export const runtime = "nodejs";
 const cell = (text: string, bold = false) => new TableCell({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text, bold })] })] });
 
 type ExportBody = { analysis: UploadedBookletAnalysis; mechanisms: UploadMechanism[]; selectedIds: string[]; authorityResponse?: string };
+
+function decodeXml(value: string) {
+  return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+}
+
+function encodeXml(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+function xmlText(value: string) {
+  return decodeXml(Array.from(value.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g), (match) => match[1]).join(""));
+}
+
+function replaceCellText(cellXml: string, value: string) {
+  let replaced = false;
+  return cellXml.replace(/<w:t\b([^>]*)>[\s\S]*?<\/w:t>/g, (_match, attributes: string) => {
+    if (replaced) return `<w:t${attributes}></w:t>`;
+    replaced = true;
+    return `<w:t${attributes}>${encodeXml(value)}</w:t>`;
+  });
+}
+
+function replaceParagraphText(paragraphXml: string, value: string) {
+  let replaced = false;
+  return paragraphXml.replace(/<w:t\b([^>]*)>[\s\S]*?<\/w:t>/g, (_match, attributes: string) => {
+    if (replaced) return `<w:t${attributes}></w:t>`;
+    replaced = true;
+    return `<w:t${attributes}>${encodeXml(value)}</w:t>`;
+  });
+}
+
+function updateOriginalDocumentXml(xml: string, body: ExportBody, selected: UploadMechanism[], annexes: string[]) {
+  let quantityTableUpdated = false;
+  let updated = xml.replace(/<w:tbl\b[\s\S]*?<\/w:tbl>/g, (tableXml) => {
+    if (quantityTableUpdated) return tableXml;
+    const rows = tableXml.match(/<w:tr\b[\s\S]*?<\/w:tr>/g) || [];
+    const headerIndex = rows.findIndex((row) => /البند|الوصف|المواصفات/.test(xmlText(row)) && /الكمية/.test(xmlText(row)));
+    if (headerIndex < 0) return tableXml;
+    const headers = (rows[headerIndex].match(/<w:tc\b[\s\S]*?<\/w:tc>/g) || []).map(xmlText);
+    const descriptionIndex = headers.findIndex((header) => /البند|الوصف|المواصفات/.test(header));
+    const listedIndex = headers.findIndex((header) => /القائمة الإلزامية|منتج.*إلزام/.test(header));
+    const codeIndex = headers.findIndex((header) => /الرمز|الكود/.test(header));
+    if (descriptionIndex < 0) return tableXml;
+    let rowCursor = 0;
+    const result = tableXml.replace(/<w:tr\b[\s\S]*?<\/w:tr>/g, (rowXml, offset) => {
+      if (offset <= tableXml.indexOf(rows[headerIndex])) return rowXml;
+      const item = body.analysis.items[rowCursor++];
+      if (!item) return rowXml;
+      let cellCursor = 0;
+      return rowXml.replace(/<w:tc\b[\s\S]*?<\/w:tc>/g, (cellXml) => {
+        const index = cellCursor++;
+        if (index === descriptionIndex) return replaceCellText(cellXml, item.description);
+        if (index === listedIndex) return replaceCellText(cellXml, item.listed ? item.officialName || "نعم" : "لا");
+        if (index === codeIndex) return replaceCellText(cellXml, item.code || "");
+        return cellXml;
+      });
+    });
+    quantityTableUpdated = true;
+    return result;
+  });
+
+  const mechanismsText = selected.map((item) => `${item.label}: ${item.reason}`).join("؛ ");
+  const authorityText = body.authorityResponse ? ` إفادة الهيئة: ${body.authorityResponse}` : "";
+  updated = updated.replace(/<w:p\b[\s\S]*?<\/w:p>/g, (paragraphXml) =>
+    /يُستكمل من إدارة المنافسات|يستكمل من إدارة المنافسات/.test(xmlText(paragraphXml))
+      ? replaceParagraphText(paragraphXml, `${mechanismsText}${authorityText}`)
+      : paragraphXml,
+  );
+  if (annexes.length) {
+    updated = updated.replace(/<w:p\b[\s\S]*?<\/w:p>/g, (paragraphXml) =>
+      /ملاحق المحتوى المحلي/.test(xmlText(paragraphXml)) && /تضاف|تُضاف/.test(xmlText(paragraphXml))
+        ? replaceParagraphText(paragraphXml, `ملاحق المحتوى المحلي: ${annexes.join("، ")}`)
+        : paragraphXml,
+    );
+  }
+  return updated;
+}
+
+async function exportDocx(original: File, body: ExportBody, selected: UploadMechanism[], annexes: string[]) {
+  const zip = await JSZip.loadAsync(await original.arrayBuffer());
+  const documentFile = zip.file("word/document.xml");
+  if (!documentFile) throw new Error("Invalid DOCX: word/document.xml is missing");
+  const xml = await documentFile.async("string");
+  zip.file("word/document.xml", updateOriginalDocumentXml(xml, body, selected, annexes));
+  const buffer = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+  return new NextResponse(buffer, { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Content-Disposition": `attachment; filename="updated-booklet-${Date.now()}.docx"` } });
+}
 
 async function exportPdf(original: File, body: ExportBody, selected: UploadMechanism[], annexes: string[]) {
   const pdf = await PDFDocument.load(await original.arrayBuffer());
@@ -50,6 +138,7 @@ export async function POST(request: Request) {
     if (!original) return NextResponse.json({ error: "ملف PDF الأصلي مطلوب لإنشاء النسخة المدمجة." }, { status: 400 });
     return exportPdf(original, body, selected, annexes);
   }
+  if (original) return exportDocx(original, body, selected, annexes);
   const document = new Document({ sections: [{ properties: {}, children: [
     new Paragraph({ heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER, children: [new TextRun(body.analysis.name || "الكراسة المحدثة")] }),
     new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun(`الجهة: ${body.analysis.entity || "غير محددة"}`)] }),
