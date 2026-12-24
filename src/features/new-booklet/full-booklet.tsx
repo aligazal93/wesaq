@@ -36,8 +36,9 @@ export function FullBooklet() {
     download("جدول-الكميات.csv", "text/csv;charset=utf-8", rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n"));
   }
   function exportWord() {
-    const sections = scope.sections?.map((section) => `<h2>${section.title}</h2><p>${section.content}</p>`).join("") || "";
-    download("كراسة-الشروط.doc", "application/msword", `<html dir="rtl"><meta charset="utf-8"><body><h1>${project.projectName || "كراسة الشروط والمواصفات"}</h1><p>${project.needDescription}</p>${sections}</body></html>`);
+    const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const sections = scope.sections?.map((section) => `<h2>${escape(section.title)}</h2><p>${escape(section.content)}</p>`).join("") || "";
+    download("كراسة-الشروط.doc", "application/msword", `<html dir="rtl"><meta charset="utf-8"><body><h1>${escape(project.projectName || "كراسة الشروط والمواصفات")}</h1><p>${escape(project.needDescription)}</p>${sections}</body></html>`);
   }
 
   const selected = bookletSections[active];

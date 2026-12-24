@@ -3,24 +3,26 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { clearProjectDraft, ContractType, emptyProjectDraft, loadProjectDraft, ProjectDraft, saveProjectDraft } from "./booklet-draft";
+import { clearProjectDraft, ContractType, emptyProjectDraft, invalidateGeneratedDraft, loadProjectDraft, ProjectDraft, saveProjectDraft } from "./booklet-draft";
+import { loadImportDetails, type ImportDetails } from "./imported-draft";
+import { PREVIOUS_BOOKLET_PRICE } from "./old-booklet-data";
 import { WizardStepper } from "./wizard-stepper";
 
 const contractTypes: ContractType[] = ["توريد", "خدمات", "أعمال"];
+const departments = ["إدارة المشاريع", "إدارة تقنية المعلومات", "إدارة التشغيل", "إدارة المشتريات"];
 
 export function ProjectDetailsForm() {
   const router = useRouter();
   const [draft, setDraft] = useState<ProjectDraft>(emptyProjectDraft);
   const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [imported, setImported] = useState<ImportDetails | null>(null);
 
-  useEffect(() => { setDraft(loadProjectDraft()); setLoaded(true); }, []);
+  useEffect(() => { setDraft(loadProjectDraft()); setImported(loadImportDetails()); setLoaded(true); }, []);
 
   function update<K extends keyof ProjectDraft>(key: K, value: ProjectDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
-    window.localStorage.removeItem("wesaq:new-booklet-quantities");
-    window.localStorage.removeItem("wesaq:new-booklet-scope");
-    window.localStorage.removeItem("wesaq:new-booklet-cost");
+    invalidateGeneratedDraft();
     setSaved(false);
   }
   function save() { saveProjectDraft(draft); setSaved(true); window.setTimeout(() => setSaved(false), 1800); }
@@ -30,10 +32,12 @@ export function ProjectDetailsForm() {
     if (hasData && !window.confirm("سيتم مسح بيانات المسودة الحالية وبدء كراسة جديدة. هل تريد المتابعة؟")) return;
     clearProjectDraft();
     setDraft(emptyProjectDraft);
+    setImported(null);
     setSaved(false);
   }
 
   if (!loaded) return <div className="new-booklet-page" />;
+  const previousBudget = Boolean(imported?.originalBudget && draft.estimatedBudget === imported.originalBudget);
 
   return (
     <div className="new-booklet-page">
@@ -45,13 +49,14 @@ export function ProjectDetailsForm() {
             <FormField label="اسم المنافسة"><input value={draft.projectName} onChange={(e) => update("projectName", e.target.value)} placeholder="مثال: تجهيز قاعة التدريب ومركز العمليات" /></FormField>
           </div>
           <div className="fields-row">
-            <FormField label="الإدارة الطالبة"><select value={draft.department} onChange={(e) => update("department", e.target.value)}><option value="">اختاري الإدارة</option><option>إدارة المشاريع</option><option>إدارة تقنية المعلومات</option><option>إدارة التشغيل</option><option>إدارة المشتريات</option></select></FormField>
+            <FormField label="الإدارة الطالبة"><select value={draft.department} onChange={(e) => update("department", e.target.value)}><option value="">اختاري الإدارة</option>{imported && draft.department && !departments.includes(draft.department) && <option>{draft.department}</option>}{departments.map((department) => <option key={department}>{department}</option>)}</select></FormField>
             <FormField label="القطاع"><input value={draft.sector} onChange={(e) => update("sector", e.target.value)} placeholder="مثال: تقنية المعلومات" /></FormField>
           </div>
           <div className="fields-row">
-            <FormField label="الميزانية التقديرية (ريال)"><input value={draft.estimatedBudget} onChange={(e) => update("estimatedBudget", e.target.value)} inputMode="numeric" placeholder="27,500,000" /></FormField>
+            <FormField label="الميزانية التقديرية (ريال)"><input className={previousBudget ? "imported-price" : undefined} value={draft.estimatedBudget} onChange={(e) => update("estimatedBudget", e.target.value)} inputMode="numeric" placeholder="27,500,000" />{previousBudget && <small className="imported-price">{PREVIOUS_BOOKLET_PRICE}</small>}</FormField>
             <FormField label="مدة التنفيذ"><input value={draft.duration} onChange={(e) => update("duration", e.target.value)} placeholder="6 أشهر" /></FormField>
           </div>
+          {imported && !draft.location && imported.previousLocation && <p className="quantity-ai-notice">موقع التنفيذ في الكراسة السابقة: {imported.previousLocation}. أدخل الموقع المناسب للمشروع الجديد.</p>}
           <fieldset className="contract-field"><legend>نوع العقد</legend><div className="segmented-control">{contractTypes.map((type) => <button className={draft.contractType === type ? "selected" : ""} key={type} onClick={() => update("contractType", type)} type="button">{type}</button>)}</div></fieldset>
           <div className="fields-row">
             <FormField label="هل المنافسة مجزأة؟"><select value={draft.isDivisible} onChange={(e) => update("isDivisible", e.target.value as ProjectDraft["isDivisible"])}><option value="">لم يُحدد</option><option>نعم</option><option>لا</option></select></FormField>
@@ -76,7 +81,7 @@ export function ProjectDetailsForm() {
         </form>
         <aside className="assistant-help"><h2>يساعدك المساعد</h2><ul><li>لا يوجد حقل إجباري ويمكن حفظ الكراسة كمسودة.</li><li>يستخدم وصف الاحتياج لبناء أسئلة مناسبة للمشروع.</li><li>يسأل عن البيانات الناقصة بدل افتراضها.</li><li>يمكن تعديل أي معلومة قبل الإرسال.</li></ul></aside>
       </div>
-      <div className="form-actions"><button className="button button-primary" form="project-details" type="submit">متابعة إلى أسئلة المساعد</button><button className="button button-secondary" type="button" onClick={save}>{saved ? "تم حفظ المسودة ✓" : "حفظ كمسودة"}</button><button className="button button-secondary new-booklet-reset" type="button" onClick={startNewBooklet}>بدء كراسة جديدة</button><Link className="button button-secondary" href="/">إلغاء</Link></div>
+      <div className="form-actions"><button className="button button-primary" disabled={Boolean(imported && !draft.contractType)} form="project-details" type="submit">متابعة إلى أسئلة المساعد</button><button className="button button-secondary" type="button" onClick={save}>{saved ? "تم حفظ المسودة ✓" : "حفظ كمسودة"}</button><button className="button button-secondary new-booklet-reset" type="button" onClick={startNewBooklet}>بدء كراسة جديدة</button><Link className="button button-secondary" href="/">إلغاء</Link></div>
     </div>
   );
 }

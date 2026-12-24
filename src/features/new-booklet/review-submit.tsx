@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createBooklet } from "@/features/booklets/saved-booklets";
-import { clearProjectDraft, loadAssistantAnswers, loadProjectDraft } from "./booklet-draft";
+import { clearProjectDraft, isImportedBooklet, loadAssistantAnswers, loadProjectDraft } from "./booklet-draft";
 import { CostResult } from "./cost-data";
 import { QuantityItem } from "./quantity-data";
 import { ScopeResult } from "./scope-data";
@@ -29,13 +29,14 @@ export function ReviewSubmit() {
   }, []);
 
   const project = loaded ? loadProjectDraft() : null;
+  const imported = loaded && isImportedBooklet();
   const total = cost.items.reduce((sum, row) => sum + row.quantity * row.unitPrice, 0);
   const checks = [
-    { text: "بيانات المشروع الأساسية متوفرة", ok: Boolean(project?.projectName && project.needDescription) },
+    { text: "بيانات المشروع الأساسية متوفرة", ok: Boolean(project?.projectName && project.needDescription && (!imported || project.contractType)) },
     { text: `جدول الكميات يحتوي على ${quantities.length} بند`, ok: quantities.length > 0 },
     { text: "كل بنود الكميات محددة الكمية والوحدة", ok: quantities.length > 0 && quantities.every((row) => row.quantity && row.unit) },
     { text: "حالة القائمة الإلزامية موثقة لكل بند", ok: quantities.length > 0 && quantities.every((row) => row.mandatoryStatus === "listed" || row.mandatoryStatus === "not-listed") },
-    { text: `نطاق العمل يحتوي على ${scope.sections.length} أقسام`, ok: scope.sections.length >= 6 },
+    { text: `نطاق العمل يحتوي على ${scope.sections.length} أقسام`, ok: imported ? scope.sections.some((section) => section.content.trim()) : scope.sections.length >= 6 },
     { text: "لا توجد أقسام في نطاق العمل تحتاج مراجعة", ok: scope.sections.length > 0 && scope.sections.every((row) => row.status === "ready") },
     { text: "التكلفة التقديرية مكتملة لكل البنود", ok: cost.items.length > 0 && cost.items.every((row) => row.unitPrice > 0) },
   ];

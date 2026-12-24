@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import mammoth from "mammoth";
 import { sampleItems } from "@/features/upload-booklet/sample";
 import { UploadedBookletAnalysis, UploadedBoqItem } from "@/features/upload-booklet/types";
 import { mandatoryItemByCode } from "@/lib/mandatory-list";
+import { readBookletDocument, readWordTables } from "@/lib/booklet-document";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -14,20 +14,6 @@ function normalizeItems(value: unknown): UploadedBoqItem[] {
     const code = String(row.code || "").trim();
     return { no: Number(row.no || index + 1), category: String(row.category || "").trim(), description: String(row.description || "").trim(), unit: String(row.unit || "").trim(), qty: Number(row.qty || 0), listed: Boolean(row.listed ?? code), code, officialName: String(row.officialName || "").trim(), selected: true };
   }).filter((row) => row.description);
-}
-
-function plainCell(value: string) {
-  return value
-    .replace(/<br\s*\/?\s*>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function numberValue(value: string) {
@@ -72,11 +58,7 @@ function inferContractType(text: string): UploadedBookletAnalysis["contractType"
 }
 
 function extractBoqFromHtml(html: string): UploadedBoqItem[] {
-  const tables = html.match(/<table\b[\s\S]*?<\/table>/gi) || [];
-  for (const table of tables) {
-    const rows = (table.match(/<tr\b[\s\S]*?<\/tr>/gi) || []).map((row) =>
-      (row.match(/<t[dh]\b[\s\S]*?<\/t[dh]>/gi) || []).map(plainCell),
-    );
+  for (const rows of readWordTables(html)) {
     const headerIndex = rows.findIndex((row) => row.some((cell) => /البند|الوصف|المواصفات/.test(cell)) && row.some((cell) => /الكمية/.test(cell)));
     if (headerIndex < 0) continue;
     const headers = rows[headerIndex];
@@ -112,15 +94,8 @@ function extractBoqFromHtml(html: string): UploadedBoqItem[] {
 }
 
 async function extractDocument(file: File) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (file.name.toLowerCase().endsWith(".docx")) {
-    const buffer = Buffer.from(bytes);
-    const [raw, converted] = await Promise.all([mammoth.extractRawText({ buffer }), mammoth.convertToHtml({ buffer })]);
-    return { text: raw.value, items: matchMandatoryItems(extractBoqFromHtml(converted.value)) };
-  }
-  const { PDFParse } = await import("pdf-parse");
-  const parser = new PDFParse({ data: bytes });
-  try { return { text: (await parser.getText()).text, items: [] as UploadedBoqItem[] }; } finally { await parser.destroy(); }
+  const { text, html } = await readBookletDocument(file);
+  return { text, items: matchMandatoryItems(extractBoqFromHtml(html)) };
 }
 
 export async function POST(request: Request) {

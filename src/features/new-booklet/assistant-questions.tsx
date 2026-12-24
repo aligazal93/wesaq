@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { AssistantAnswer, emptyProjectDraft, loadAssistantAnswers, loadProjectDraft, ProjectDraft, saveAssistantAnswers } from "./booklet-draft";
+import { AssistantAnswer, emptyProjectDraft, isImportedBooklet, loadAssistantAnswers, loadProjectDraft, ProjectDraft, saveAssistantAnswers } from "./booklet-draft";
 import { WizardStepper } from "./wizard-stepper";
 import { MandatoryItemPicker } from "./mandatory-item-picker";
 import { loadSelectedProjectItems } from "./selected-project-items";
@@ -53,6 +53,7 @@ function buildQuestions(project: ProjectDraft): Question[] {
 export function AssistantQuestions() {
   const [project, setProject] = useState<ProjectDraft>(emptyProjectDraft);
   const [loaded, setLoaded] = useState(false);
+  const [imported, setImported] = useState(false);
   const [answers, setAnswers] = useState<AssistantAnswer[]>([]);
   const [draft, setDraft] = useState("");
   const [feedback, setFeedback] = useState<ValidationFeedback | null>(null);
@@ -60,6 +61,7 @@ export function AssistantQuestions() {
   useEffect(() => {
     const loadedProject = loadProjectDraft();
     setProject(loadedProject);
+    setImported(isImportedBooklet());
     const saved = loadAssistantAnswers();
     const legacyFlow = saved.some((answer) => answer.question === "الأصناف" || answer.question === "الكميات");
     if (legacyFlow && !loadSelectedProjectItems().length) {
@@ -133,7 +135,7 @@ export function AssistantQuestions() {
         </section>
         <aside className="understanding-card"><h2>ما فهمه المساعد</h2><span className="extracted-pill">يتحدث مع كل إجابة</span><dl>{summary.map(([label, value], index) => <div key={`${label}-${index}`}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p className="tech-note">هذه مرحلة جمع معلومات منظمة. ربط النموذج اللغوي ومحرك القواعد سيتم في مرحلة التكامل.</p></aside>
       </div>
-      <div className="form-actions"><Link className={`button ${completed ? "button-primary" : "button-disabled"}`} aria-disabled={!completed} href={completed ? "/new-booklet/quantities" : "#"}>عرض جدول الكميات المقترح</Link><Link className="button button-secondary" href="/new-booklet">رجوع وتعديل البيانات</Link></div>
+      <div className="form-actions"><Link className={`button ${completed || imported ? "button-primary" : "button-disabled"}`} aria-disabled={!completed && !imported} href={completed || imported ? "/new-booklet/quantities" : "#"}>{imported ? "مراجعة جدول الكميات" : "عرض جدول الكميات المقترح"}</Link><Link className="button button-secondary" href="/new-booklet/details">رجوع وتعديل البيانات</Link></div>
     </div>
   );
 }

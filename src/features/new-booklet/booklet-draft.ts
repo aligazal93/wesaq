@@ -1,12 +1,18 @@
 export const BOOKLET_DRAFT_KEY = "wesaq:new-booklet";
 export const BOOKLET_ANSWERS_KEY = "wesaq:new-booklet-answers";
+export const IMPORTED_BOOKLET_KEY = "wesaq:new-booklet-import";
+export const QUANTITIES_KEY = "wesaq:new-booklet-quantities";
+export const SCOPE_KEY = "wesaq:new-booklet-scope";
+export const COST_KEY = "wesaq:new-booklet-cost";
+export const CLAUSES_KEY = "wesaq:new-booklet-library-clauses";
+export const SELECTED_ITEMS_KEY = "wesaq:new-booklet-selected-items";
 
 export type ContractType = "توريد" | "خدمات" | "أعمال";
 export type AssistantAnswer = { question: string; value: string };
 
 export type ProjectDraft = {
   projectName: string; department: string; estimatedBudget: string; duration: string;
-  contractType: ContractType; expectedStartDate: string; location: string;
+  contractType: ContractType | ""; expectedStartDate: string; location: string;
   needDescription: string; isDivisible: "" | "نعم" | "لا";
   etimadNumber: string; sector: string; specialistNotes: string;
   epmosProjectId: string; epmosProgram: string; epmosPortfolio: string; epmosClassification: string;
@@ -38,10 +44,19 @@ export function saveProjectDraft(draft: ProjectDraft) {
 export function clearProjectDraft() {
   window.localStorage.removeItem(BOOKLET_DRAFT_KEY);
   window.localStorage.removeItem(BOOKLET_ANSWERS_KEY);
-  window.localStorage.removeItem("wesaq:new-booklet-quantities");
-  window.localStorage.removeItem("wesaq:new-booklet-scope");
-  window.localStorage.removeItem("wesaq:new-booklet-cost");
-  window.localStorage.removeItem("wesaq:new-booklet-selected-items");
+  window.localStorage.removeItem(SELECTED_ITEMS_KEY);
+  if (isImportedBooklet()) window.localStorage.removeItem(CLAUSES_KEY);
+  window.localStorage.removeItem(IMPORTED_BOOKLET_KEY);
+  invalidateGeneratedDraft();
+}
+
+export function isImportedBooklet() {
+  return typeof window !== "undefined" && localStorage.getItem(IMPORTED_BOOKLET_KEY) !== null;
+}
+
+export function invalidateGeneratedDraft() {
+  if (isImportedBooklet()) return;
+  for (const key of [QUANTITIES_KEY, SCOPE_KEY, COST_KEY]) localStorage.removeItem(key);
 }
 
 export function loadAssistantAnswers(): AssistantAnswer[] {
@@ -52,7 +67,5 @@ export function loadAssistantAnswers(): AssistantAnswer[] {
 
 export function saveAssistantAnswers(answers: AssistantAnswer[]) {
   window.localStorage.setItem(BOOKLET_ANSWERS_KEY, JSON.stringify(answers));
-  window.localStorage.removeItem("wesaq:new-booklet-quantities");
-  window.localStorage.removeItem("wesaq:new-booklet-scope");
-  window.localStorage.removeItem("wesaq:new-booklet-cost");
+  invalidateGeneratedDraft();
 }

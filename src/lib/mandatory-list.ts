@@ -29,6 +29,15 @@ export function mandatoryItemByCode(code: string): MandatoryMatch | null {
   return item ? { code: item.c, officialName: item.n, sector: item.s, description: item.d || "", score: 1, reason: "مطابقة مباشرة بالرمز" } : null;
 }
 
+export function exactMandatoryProduct(description: string): MandatoryMatch | null {
+  const query = normalizeArabic(description.normalize("NFKC"));
+  if (!query) return null;
+  const matches = items.filter(({ n, e }) =>
+    normalizeArabic(n.normalize("NFKC")) === query || (e && normalizeArabic(e.normalize("NFKC")) === query),
+  );
+  return matches.length === 1 ? mandatoryItemByCode(matches[0].c) : null;
+}
+
 export function normalizeArabic(value: string) {
   return value
     .toLowerCase()

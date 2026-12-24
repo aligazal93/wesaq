@@ -1,10 +1,10 @@
 import { AppShell } from "@/components/layout/app-shell";
-import { ProjectDetailsForm } from "@/features/new-booklet/project-details-form";
+import { NewBookletStart } from "@/features/new-booklet/new-booklet-start";
 
 export default function NewBookletPage() {
   return (
     <AppShell activeNavigation="new" crumb="وَسَاق / كراسة جديدة" title="كراسة جديدة">
-      <ProjectDetailsForm />
+      <NewBookletStart />
     </AppShell>
   );
 }

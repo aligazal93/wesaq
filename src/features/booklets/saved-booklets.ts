@@ -51,6 +51,7 @@ export type SavedBooklet = {
   acceptedTargetRate?: number;
   approvedAt?: string;
   returnCount?: number;
+  returnComment?: { from: string; text: string };
   history?: WorkflowHistoryEntry[];
   localContentDecision?: LocalContentDecision;
   approvalStep?: number;
