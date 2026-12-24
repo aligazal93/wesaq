@@ -56,7 +56,6 @@ export function ProjectDetailsForm() {
             <FormField label="الميزانية التقديرية (ريال)"><input className={previousBudget ? "imported-price" : undefined} value={draft.estimatedBudget} onChange={(e) => update("estimatedBudget", e.target.value)} inputMode="numeric" placeholder="27,500,000" />{previousBudget && <small className="imported-price">{PREVIOUS_BOOKLET_PRICE}</small>}</FormField>
             <FormField label="مدة التنفيذ"><input value={draft.duration} onChange={(e) => update("duration", e.target.value)} placeholder="6 أشهر" /></FormField>
           </div>
-          {imported && !draft.location && imported.previousLocation && <p className="quantity-ai-notice">موقع التنفيذ في الكراسة السابقة: {imported.previousLocation}. أدخل الموقع المناسب للمشروع الجديد.</p>}
           <fieldset className="contract-field"><legend>نوع العقد</legend><div className="segmented-control">{contractTypes.map((type) => <button className={draft.contractType === type ? "selected" : ""} key={type} onClick={() => update("contractType", type)} type="button">{type}</button>)}</div></fieldset>
           <div className="fields-row">
             <FormField label="هل المنافسة مجزأة؟"><select value={draft.isDivisible} onChange={(e) => update("isDivisible", e.target.value as ProjectDraft["isDivisible"])}><option value="">لم يُحدد</option><option>نعم</option><option>لا</option></select></FormField>
@@ -64,7 +63,7 @@ export function ProjectDetailsForm() {
           </div>
           <div className="fields-row">
             <FormField label="تاريخ البدء المتوقع"><input type="date" value={draft.expectedStartDate} onChange={(e) => update("expectedStartDate", e.target.value)} /></FormField>
-            <FormField label="موقع التنفيذ"><input value={draft.location} onChange={(e) => update("location", e.target.value)} placeholder="مثال: المقر الرئيسي، الرياض" /></FormField>
+            <FormField label="موقع التنفيذ"><input value={draft.location} onChange={(e) => update("location", e.target.value)} placeholder="مثال: المقر الرئيسي، الرياض" />{imported?.previousLocation && draft.location === imported.previousLocation && <small>من الكراسة السابقة · راجع الموقع</small>}</FormField>
           </div>
           <fieldset className="epmos-fieldset"><legend>تصنيف المشروع في EPMOS</legend>
             <div className="fields-row">

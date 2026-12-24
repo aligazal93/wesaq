@@ -43,7 +43,7 @@ export function saveImportedDraft(result: OldBookletImport) {
     items: result.quantities.map((row) => costForQuantity(row, result.prices[row.id])),
   };
   const data: [string, unknown][] = [
-    [BOOKLET_DRAFT_KEY, { ...emptyProjectDraft, ...result.project, etimadNumber: "" }],
+    [BOOKLET_DRAFT_KEY, { ...emptyProjectDraft, ...result.project, location: result.previousLocation, etimadNumber: "" }],
     [BOOKLET_ANSWERS_KEY, []],
     [SELECTED_ITEMS_KEY, []],
     [QUANTITIES_KEY, result.quantities],

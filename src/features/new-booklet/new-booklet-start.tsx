@@ -65,6 +65,7 @@ export function NewBookletStart() {
       <div className="booklet-start-options">
         <div><h2>قرأنا من كراستك</h2><dl className="booklet-import-data">
           {keys.filter((key) => result.project[key]).map((key) => <div key={key}><dt>{importedProjectLabels[key]}</dt><dd className={key === "estimatedBudget" ? "imported-price" : undefined}>{result.project[key]}{key === "estimatedBudget" && <small>{PREVIOUS_BOOKLET_PRICE}</small>}</dd></div>)}
+          {result.previousLocation && <div><dt>موقع التنفيذ</dt><dd>{result.previousLocation}</dd></div>}
           {result.quantities.length > 0 && <div><dt>جدول الكميات</dt><dd>{result.quantities.length} بند · {result.quantities.filter((item) => item.mandatoryStatus === "listed").length} مطابق للقائمة الإلزامية</dd></div>}
           {result.scope.length > 0 && <div><dt>نطاق العمل</dt><dd>تم استخراج النص</dd></div>}
           {pricedCount > 0 && <div><dt>أسعار الوحدات</dt><dd className="imported-price">{pricedCount} بند مسعّر<small>{PREVIOUS_BOOKLET_PRICE}</small></dd></div>}
@@ -76,7 +77,7 @@ export function NewBookletStart() {
           {!result.scope.length && <li>استكمل نطاق العمل</li>}
           {pricedCount < result.quantities.length && <li>استكمل أسعار البنود غير المسعّرة</li>}
           {(pricedCount > 0 || result.project.estimatedBudget) && <li>حدّث الميزانية والأسعار المنقولة حسب معلومات المشروع الجديد</li>}
-          <li>أكّد موقع التنفيذ وراجع البيانات قبل الإرسال</li>
+          <li>{result.previousLocation ? "تأكد من موقع التنفيذ للمشروع الجديد" : "أضف موقع التنفيذ للمشروع الجديد"}</li>
         </ul></div>
       </div>
       <div className="form-actions"><button className="button button-primary" onClick={continueToDraft} type="button">متابعة</button><button className="button button-secondary" onClick={() => { setResult(null); setFile(null); setError(""); }} type="button">اختيار ملف آخر</button></div>

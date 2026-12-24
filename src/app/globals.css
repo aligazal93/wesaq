@@ -292,6 +292,11 @@ td{border-bottom:1px solid #e8eaf3;padding:14px;font-size:14px;color:#0b1033;tex
 .pmo-case-card footer{display:flex;align-items:center;gap:10px;padding:12px 24px;color:var(--muted);font-size:13.5px}
 .pmo-case-card footer strong{color:var(--text)}
 .pmo-review-layout{display:flex;align-items:flex-start;gap:20px}
+.pmo-duplicate-alert{background:#fff7e8;border:1px solid #efce8c;border-radius:14px;padding:14px 18px;color:#764300}
+.pmo-duplicate-alert h2{font-size:17px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.pmo-duplicate-alert dl{display:flex;flex-wrap:wrap;gap:8px 32px;margin:0}
+.pmo-duplicate-alert dt{font-size:12px}
+.pmo-duplicate-alert dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
 .pmo-insights{flex:1;min-width:0;display:grid;gap:20px}
 .manager-justification,.automated-review,.pmo-decision{background:#fff;border:1px solid var(--border);border-radius:16px;padding:22px 24px}
 .manager-justification{border-color:#f1e2be;background:#fffbf2}

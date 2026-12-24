@@ -1,5 +1,5 @@
 import { exactMandatoryProduct, mandatoryItemByCode, normalizeArabic } from "@/lib/mandatory-list";
-import { readWordTables } from "@/lib/booklet-document";
+import { plainBookletCell, readWordTables } from "@/lib/booklet-document";
 import { readNonnegativeNumber, type OldBookletImport } from "./old-booklet-data";
 import type { ContractType } from "./booklet-draft";
 import type { QuantityItem } from "./quantity-data";
@@ -59,19 +59,123 @@ function isQuantityHeader(value: string) {
   return /^(?:الكميه|كميه|quantity|qty)$/.test(normalizeArabic(value));
 }
 
-const outlinePrefix = /^[0-9٠-٩۰-۹]+(?:\.[0-9٠-٩۰-۹]+)*\s*(?:[.\-–:)]+\s*|\s+)/;
-const scopeHeading = /^(?:(?:القسم\s+(?:السابع|7|٧))\s*[:：\-–]\s*)?نطاق (?:العمل|عمل المشروع)(?:\s+المفصل)?$/;
-const followingHeading = /^(?:القسم\s+(?!السابع)|جدول الكميات|الأحكام العامة|الشروط الخاصة|متطلبات المحتوى المحلي|المواصفات الفنية)/;
+const outlinePrefix = /^[0-9٠-٩۰-۹]+(?:[.\u066B][0-9٠-٩۰-۹]+)*\s*(?:[.\-–—:)]+\s*|\s+)/;
+const numberedHeading = /^[0-9٠-٩۰-۹]+(?:\.[0-9٠-٩۰-۹]+)*\s*[-–—:)]\s+/;
+const sectionHeading = /^(?:القسم\s+(?:[0-9٠-٩۰-۹]+|الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|الحادي عشر|الثاني عشر)|section\s+\d+)(?:$|\s|[:：.\-–—])/i;
+const seventhSection = /^(?:القسم\s+(?:السابع|[7٧۷])|section\s+7)\s*[:：.\-–—]?\s*(?:نطاق العمل(?: المفصل)?|detailed scope of work|scope of work)?$/i;
+const standaloneScope = /^(?:نطاق (?:العمل|عمل المشروع)(?: المفصل)?|scope of work(?: for the project)?)$/i;
+const locationHeading = /^(?:مكان تنفيذ الأعمال|مكان التنفيذ|موقع تنفيذ الأعمال|موقع التنفيذ|project location|place of performance)(?:$|\s*[:：])/i;
+const goalsHeading = /^(?:أهداف المشروع|أهداف المنافسة|project objectives)(?:$|\s*[:：])/i;
+const scopeSubheading = /^(?:نطاق عمل المشروع|برنامج العمل|جدول الكميات(?: والأسعار)?|وصف المشروع|المخرجات المطلوبة|مكان تنفيذ الأعمال|موقع التنفيذ)(?:$|\s*[:：])/;
+const outsideScope = /^(?:الملحقات|الملاحق|قائمة الوثائق المالية|خطاب تقديم العطاء|الشروط الخاصة|الأحكام العامة|متطلبات المحتوى المحلي|المواصفات الفنية|appendices|annexes)$/i;
 
-function scopeSections(lines: string[]): ScopeSection[] {
-  const headings = lines.map((line) => line.replace(outlinePrefix, "").trim());
-  const index = headings.findLastIndex((title) => scopeHeading.test(title));
-  if (index < 0) return [];
-  const end = headings.findIndex((title, i) => i > index && followingHeading.test(title));
-  const content = lines.slice(index + 1, end < 0 ? undefined : end).join("\n");
-  return content ? [{
-    id: crypto.randomUUID(), title: headings[index], content, status: "ready",
-  }] : [];
+type BookletBlock = { text: string; kind: "heading" | "paragraph" | "table" | "quantities" };
+
+function bookletBlocks(text: string, html: string): BookletBlock[] {
+  if (!html) return text.split(/\r?\n/).map((line) => line.trim())
+    .filter((line) => line && !/^\s*--\s*\d+\s+of\s+\d+\s*--\s*$/.test(line))
+    .map((line) => ({ text: line, kind: "paragraph" }));
+
+  return Array.from(html.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>|<(h[1-6]|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi), ([block, tag, content]): BookletBlock => {
+    if (tag) return { text: plainBookletCell(content), kind: tag.toLowerCase().startsWith("h") ? "heading" : "paragraph" };
+    const rows = readWordTables(block)[0] || [];
+    const quantities = rows.some((row) => row.some(isItemHeader) && row.some(isQuantityHeader));
+    return { text: rows.map((row) => row.filter(Boolean).join(" — ")).join("\n"), kind: quantities ? "quantities" : "table" };
+  }).filter((block) => block.text);
+}
+
+function headingText(block: BookletBlock) {
+  return block.text.replace(/[\u200e\u200f\u061c]/g, "").replace(/\.{2,}\s*[0-9٠-٩۰-۹]+\s*$/, "")
+    .replace(outlinePrefix, "").trim();
+}
+
+function withoutTableOfContents(blocks: BookletBlock[]) {
+  const contents = blocks.findIndex((block) => /^(?:الفهرس|فهرس المحتويات|جدول المحتويات|المحتويات|table of contents)[:：]?$/i.test(headingText(block)));
+  if (contents < 0) return blocks;
+  const sections = new Set<string>();
+  for (let index = contents + 1; index < blocks.length; index += 1) {
+    const block = blocks[index];
+    const title = headingText(block);
+    if (!sectionHeading.test(title)) continue;
+    if (block.kind === "heading" || sections.has(title)) return [...blocks.slice(0, contents), ...blocks.slice(index)];
+    sections.add(title);
+  }
+  return blocks;
+}
+
+function startsSubsection(block: BookletBlock) {
+  const title = headingText(block);
+  return block.kind === "heading" || numberedHeading.test(block.text) || sectionHeading.test(title)
+    || scopeSubheading.test(title) || outsideScope.test(title)
+    || /^(?:قيمة وثائق المنافسة|المواعيد المتعلقة بالمنافسة)$/.test(title);
+}
+
+function findScopeBody(blocks: BookletBlock[]) {
+  const candidates = blocks.filter((block) => seventhSection.test(headingText(block)));
+  const directScope = !candidates.length;
+  // Generic scope headings also occur in appendices. Consider them only before the appendices begin.
+  const appendixStart = blocks.findLastIndex((block) => /^(?:القسم\s+.+?\s*[:：]\s*)?(?:الملحقات|الملاحق|appendices|annexes)$/i.test(headingText(block)));
+  const headings = directScope
+    ? blocks.slice(0, appendixStart < 0 ? undefined : appendixStart).filter((block) => standaloneScope.test(headingText(block)))
+    : candidates;
+  const ordered = [...headings.filter((block) => block.kind !== "heading"), ...headings.filter((block) => block.kind === "heading")];
+  for (const heading of ordered.reverse()) {
+    const start = blocks.indexOf(heading) + 1;
+    const end = blocks.findIndex((block, index) => index >= start && (
+      sectionHeading.test(headingText(block)) || outsideScope.test(headingText(block))
+      || (directScope && /^جدول الكميات/.test(headingText(block)))
+    ));
+    const body = blocks.slice(start, end < 0 ? undefined : end);
+    const hasContent = body.some((block) => block.kind === "table" || (
+      block.kind === "paragraph" && !startsSubsection(block) && !goalsHeading.test(headingText(block))
+    ));
+    if (hasContent) return body;
+  }
+  return [];
+}
+
+function scopeSections(body: BookletBlock[]): ScopeSection[] {
+  const content = body.filter((block) => block.kind !== "quantities").map((block) => block.text).join("\n");
+  return content ? [{ id: crypto.randomUUID(), title: "نطاق العمل المفصل", content, status: "ready" }] : [];
+}
+
+function headingContent(blocks: BookletBlock[], label: RegExp) {
+  for (let index = 0; index < blocks.length; index += 1) {
+    const block = blocks[index];
+    const heading = headingText(block);
+    if (block.kind === "table" || block.kind === "quantities" || !label.test(heading)) continue;
+    const inline = heading.replace(label, "").trim();
+    if (inline) return inline;
+    const values: string[] = [];
+    for (const next of blocks.slice(index + 1)) {
+      if (startsSubsection(next) || next.kind === "quantities" || next.kind === "table") break;
+      values.push(next.text);
+    }
+    if (values.length) return values.join("\n");
+  }
+  return "";
+}
+
+function projectObjectives(body: BookletBlock[]) {
+  const start = body.findIndex((block) => goalsHeading.test(headingText(block)));
+  if (start < 0) return "";
+  const intro = headingText(body[start]).replace(goalsHeading, "").trim();
+  const lines = intro ? [intro] : [];
+  for (const block of body.slice(start + 1)) {
+    if (scopeSubheading.test(headingText(block)) || outsideScope.test(headingText(block)) || block.kind === "table" || block.kind === "quantities") break;
+    lines.push(block.text);
+  }
+  const descriptionLabel = /^(?:وصف الهدف|objective description)\s*[:：]\s*/i;
+  const descriptions = lines.flatMap((line, index) => {
+    if (!descriptionLabel.test(line)) return [];
+    const description = line.replace(descriptionLabel, "").trim();
+    if (description) return [description];
+    const next = lines[index + 1];
+    return next && !/^(?:الهدف|وصف الهدف|objective)\s*[:：]/i.test(next) ? [next] : [];
+  });
+  const values = descriptions.length ? descriptions
+    : lines.map((line) => line.replace(/^(?:الهدف|objective)\s*[:：]\s*/i, "").trim()).filter(Boolean);
+  return values.join(" ");
 }
 
 function fieldValue(lines: string[], label: string) {
@@ -92,12 +196,13 @@ export function extractOldBooklet(fileName: string, document: { text: string; ht
   const lines = document.text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const read = (label: string) => fieldValue(lines, label);
   const tables = document.html ? readWordTables(document.html) : document.tables;
-  const scope = scopeSections(lines);
+  const blocks = withoutTableOfContents(bookletBlocks(document.text, document.html));
+  const scopeBody = findScopeBody(blocks);
+  const scope = scopeSections(scopeBody);
   const projectName = read("اسم المنافسة|اسم المشروع|عنوان المنافسة|competition name|project name");
   const budget = readNonnegativeNumber(read("الميزانية التقديرية(?: بالريال)?|القيمة التقديرية(?: شاملة الضريبة)?|estimated budget|estimated value"));
   const explicitType = read("نوع العقد|نوع المنافسة|contract type");
-  const previousLocation = read("مكان تنفيذ الأعمال|مكان التنفيذ|موقع التنفيذ|project location")
-    || fieldValue(lines.map((line) => line.replace(outlinePrefix, "")), "مكان تنفيذ الأعمال|مكان التنفيذ|موقع التنفيذ");
+  const previousLocation = headingContent(scopeBody, locationHeading) || headingContent(blocks, locationHeading);
   return {
     fileName, scope, previousLocation,
     project: {
@@ -106,8 +211,9 @@ export function extractOldBooklet(fileName: string, document: { text: string; ht
       sector: read("قطاع المشروع|القطاع|sector"),
       duration: read("مدة العقد|مدة التنفيذ|مدة المشروع|contract duration|duration"),
       contractType: contractType(explicitType || projectName),
-      needDescription: read("وصف مختصر للاحتياج|وصف الاحتياج|الاحتياج|تعريف عن المنافسة|project need|need description")
-        || fieldValue(lines.map((line) => line.replace(outlinePrefix, "")), "تعريف عن المنافسة"),
+      needDescription: projectObjectives(scopeBody)
+        || headingContent(blocks, /^(?:وصف مختصر للاحتياج|وصف الاحتياج|الاحتياج|project need|need description)(?:$|\s*[:：])/i)
+        || headingContent(blocks, /^(?:تعريف عن المنافسة)(?:$|\s*[:：])/),
       estimatedBudget: budget === undefined ? "" : String(budget),
     },
     ...tableItems(tables),
