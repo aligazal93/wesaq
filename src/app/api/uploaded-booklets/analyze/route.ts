@@ -3,6 +3,7 @@ import { sampleItems } from "@/features/upload-booklet/sample";
 import { UploadedBookletAnalysis, UploadedBoqItem } from "@/features/upload-booklet/types";
 import { mandatoryItemByCode } from "@/lib/mandatory-list";
 import { readBookletDocument, readWordTables } from "@/lib/booklet-document";
+import { extractExecutionLocation } from "@/features/new-booklet/extract-old-booklet";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -12,7 +13,7 @@ function normalizeItems(value: unknown): UploadedBoqItem[] {
   return value.slice(0, 500).map((raw, index) => {
     const row = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     const code = String(row.code || "").trim();
-    return { no: Number(row.no || index + 1), category: String(row.category || "").trim(), description: String(row.description || "").trim(), unit: String(row.unit || "").trim(), qty: Number(row.qty || 0), listed: Boolean(row.listed ?? code), code, officialName: String(row.officialName || "").trim(), selected: true };
+    return { no: Number(row.no || index + 1), category: String(row.category || "").trim(), description: String(row.description || "").trim(), specifications: typeof row.specifications === "string" ? row.specifications.trim() : undefined, unit: String(row.unit || "").trim(), qty: Number(row.qty || 0), listed: Boolean(row.listed ?? code), code, officialName: String(row.officialName || "").trim(), selected: true };
   }).filter((row) => row.description);
 }
 
@@ -38,17 +39,6 @@ function matchMandatoryItems(items: UploadedBoqItem[]) {
   });
 }
 
-function lastSectionValue(text: string, heading: RegExp) {
-  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  for (let index = lines.length - 2; index >= 0; index -= 1) {
-    if (heading.test(lines[index])) {
-      const value = lines[index + 1];
-      if (value && !/^\d+\s*[-–]?\s*/.test(value)) return value;
-    }
-  }
-  return "";
-}
-
 function inferContractType(text: string): UploadedBookletAnalysis["contractType"] {
   const competitionName = text.match(/اسم المنافسة\s*[:：]?\s*([^\n]+)/)?.[1] || "";
   if (/توريد|توفير|شراء/.test(competitionName) || /نطاق عمل المشروع[\s\S]{0,500}\bتوريد/.test(text)) return "توريد";
@@ -63,9 +53,10 @@ function extractBoqFromHtml(html: string): UploadedBoqItem[] {
     if (headerIndex < 0) continue;
     const headers = rows[headerIndex];
     const find = (pattern: RegExp) => headers.findIndex((cell) => pattern.test(cell));
-    const noIndex = find(/الرقم|م|تسلسل/);
+    const noIndex = find(/^(?:#|م|(?:ال)?رقم(?: البند)?|(?:ال)?تسلسل)$/);
     const categoryIndex = find(/الفئة|التصنيف/);
     const descriptionIndex = find(/البند|الوصف|المواصفات/);
+    const specificationsIndex = find(/^(?:المواصفات(?: الفنية)?)$/);
     const unitIndex = find(/وحدة/);
     const qtyIndex = find(/الكمية/);
     const listedIndex = find(/القائمة الإلزامية|منتج.*إلزام/);
@@ -80,6 +71,7 @@ function extractBoqFromHtml(html: string): UploadedBoqItem[] {
         no: noIndex >= 0 ? numberValue(row[noIndex] || "") || index + 1 : index + 1,
         category: categoryIndex >= 0 ? row[categoryIndex]?.trim() || "" : "",
         description,
+        specifications: specificationsIndex >= 0 && specificationsIndex !== descriptionIndex ? row[specificationsIndex]?.trim() ?? "" : undefined,
         unit: unitIndex >= 0 ? row[unitIndex]?.trim() || "" : "",
         qty: numberValue(row[qtyIndex] || ""),
         listed: Boolean(code || /^(نعم|yes)$/i.test(listedText)),
@@ -94,8 +86,12 @@ function extractBoqFromHtml(html: string): UploadedBoqItem[] {
 }
 
 async function extractDocument(file: File) {
-  const { text, html } = await readBookletDocument(file);
-  return { text, items: matchMandatoryItems(extractBoqFromHtml(html)) };
+  const document = await readBookletDocument(file);
+  return {
+    text: document.text,
+    location: extractExecutionLocation(document).replace(/\s+/g, " "),
+    items: matchMandatoryItems(extractBoqFromHtml(document.html)),
+  };
 }
 
 export async function POST(request: Request) {
@@ -114,8 +110,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "sample", name: "مشروع توسعة مركز بيانات واحة التجريبي", entity: "الهيئة الوطنية التجريبية للخدمات الرقمية", durationMonths: 36, location: "مركز بيانات واحة، حي الملقا، طريق الملك فهد، المبنى D، الرياض", contractType: "", estimatedValue: 0, items: sampleItems } satisfies UploadedBookletAnalysis);
   }
 
-  let text = ""; let localItems: UploadedBoqItem[] = [];
-  try { ({ text, items: localItems } = await extractDocument(file)); } catch { return NextResponse.json({ error: "تعذر قراءة الملف. تأكد أنه غير مشفر ويحتوي على نص." }, { status: 422 }); }
+  let text = ""; let localLocation = ""; let localItems: UploadedBoqItem[] = [];
+  try { ({ text, location: localLocation, items: localItems } = await extractDocument(file)); } catch { return NextResponse.json({ error: "تعذر قراءة الملف. تأكد أنه غير مشفر ويحتوي على نص." }, { status: 422 }); }
   if (lower.endsWith(".pdf") && text.replace(/\s/g, "").length < 120) return NextResponse.json({ error: "هذا الملف يبدو PDF ممسوحًا ضوئيًا. الملفات المصورة غير مدعومة في هذه المرحلة." }, { status: 422 });
 
   if (/SIM-NQ-0001/i.test(file.name) || text.includes("مشروع توسعة مركز بيانات واحة التجريبي")) {
@@ -128,13 +124,12 @@ export async function POST(request: Request) {
   const localName = text.match(/اسم المنافسة\s*[:：]?\s*([^\n]+)/)?.[1]?.trim() || file.name.replace(/\.(docx|pdf)$/i, "");
   const localEntity = text.match(/^([^\n]+)\s*\nنموذج كراسة/m)?.[1]?.trim() || "";
   const localDuration = Number(text.match(/مدة العقد\s*[:：]?\s*(\d+)/)?.[1] || 0);
-  const localLocation = lastSectionValue(text, /مكان تنفيذ الأعمال|مكان التنفيذ/);
   const localContractType = inferContractType(text);
 
   if (base && key && model) {
     try {
       const response = await fetch(`${base}/chat/completions`, { method: "POST", signal: AbortSignal.timeout(45000), headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify({ model, temperature: 0, response_format: { type: "json_object" }, messages: [
-        { role: "system", content: "استخرج من كراسة حكومية JSON فقط بالشكل {name,entity,durationMonths,location,contractType,items:[{no,category,description,unit,qty}]}. لا تخترع معلومات. حافظ على كل صفوف جدول الكميات حتى لو تكرر رأس الجدول أو امتد لعدة صفحات. contractType إحدى: توريد، خدمات، أعمال، أو فارغ." },
+        { role: "system", content: "استخرج من كراسة حكومية JSON فقط بالشكل {name,entity,durationMonths,location,contractType,items:[{no,category,description,specifications,unit,qty}]}. لا تخترع معلومات. استخرج مكان التنفيذ الفعلي من قسم مكان تنفيذ الأعمال واتركه فارغًا إن لم يُذكر. حافظ على أوصاف البنود ومواصفاتها كاملة بما فيها أسماء الشركات والموديلات، واستخدم specifications فقط إذا كانت المواصفات في عمود مستقل. حافظ على كل صفوف جدول الكميات حتى لو تكرر رأس الجدول أو امتد لعدة صفحات. contractType إحدى: توريد، خدمات، أعمال، أو فارغ." },
         { role: "user", content: text.slice(0, 120000) },
       ] }) });
       if (!response.ok) throw new Error(String(response.status));
@@ -143,7 +138,8 @@ export async function POST(request: Request) {
       const parsedContract = String(parsed.contractType || "");
       const contractType: UploadedBookletAnalysis["contractType"] = parsedContract === "توريد" || parsedContract === "خدمات" || parsedContract === "أعمال" ? parsedContract : localContractType;
       const aiItems = normalizeItems(parsed.items);
-      return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "ai", name: String(parsed.name || localName), entity: String(parsed.entity || localEntity), durationMonths: Number(parsed.durationMonths || localDuration), location: String(parsed.location || localLocation), contractType, estimatedValue: 0, items: aiItems.length ? matchMandatoryItems(aiItems) : localItems } satisfies UploadedBookletAnalysis);
+      const aiLocation = typeof parsed.location === "string" ? parsed.location.trim() : "";
+      return NextResponse.json({ sourceName: file.name, sourceType, extractionMode: "ai", name: String(parsed.name || localName), entity: String(parsed.entity || localEntity), durationMonths: Number(parsed.durationMonths || localDuration), location: localLocation || aiLocation, contractType, estimatedValue: 0, items: aiItems.length ? matchMandatoryItems(aiItems) : localItems } satisfies UploadedBookletAnalysis);
     } catch (error) { console.error("Uploaded booklet AI analysis failed", error); }
   }
 

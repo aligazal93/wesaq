@@ -2,6 +2,7 @@ export type UploadedBoqItem = {
   no: number;
   category: string;
   description: string;
+  specifications?: string;
   unit: string;
   qty: number;
   listed: boolean;

@@ -1,5 +1,6 @@
 import { ProcurementCheck, UploadedBookletAnalysis, UploadMechanism } from "./types";
 import rulesConfig from "@/config/rules.json";
+import { containsProcurementBrand, locationNeedsReview } from "@/features/new-booklet/imported-procurement";
 
 export const RULE_THRESHOLDS = {
   approval: rulesConfig.thresholds.approval,
@@ -7,16 +8,26 @@ export const RULE_THRESHOLDS = {
 } as const;
 
 export function procurementChecks(data: UploadedBookletAnalysis): ProcurementCheck[] {
-  const brands = data.items.filter((item) => /\b(Herman\s+Miller|Samsung|Lenovo|HP|NetBotz|Fluke|Versiv|Cisco|Dell|Huawei|Schneider|Siemens)\b/i.test(item.description));
+  const brands = data.items.filter((item) => [item.description, item.specifications ?? ""].some(containsProcurementBrand));
   const duplicates: Array<[number, number]> = [];
   data.items.forEach((item, index) => data.items.slice(index + 1).forEach((other) => {
-    if (item.description.trim().toLowerCase() === other.description.trim().toLowerCase()) duplicates.push([item.no, other.no]);
+    if (item.description.trim().toLowerCase() === other.description.trim().toLowerCase()
+      && (item.specifications ?? "").trim().toLowerCase() === (other.specifications ?? "").trim().toLowerCase()) duplicates.push([item.no, other.no]);
   }));
-  const vagueLocation = !data.location.trim() || /^(الرياض|جدة|الدمام|مكة|المدينة)$/.test(data.location.trim());
+  const location = data.location.trim();
+  const locationCheck: ProcurementCheck = { id: "location", title: "مكان التنفيذ", tone: "success", detail: "مكان التنفيذ محدد بصورة كافية." };
+  if (!location) {
+    locationCheck.tone = "warning";
+    locationCheck.detail = "مكان التنفيذ غير محدد";
+  } else if (locationNeedsReview(location)) {
+    locationCheck.tone = "warning";
+    locationCheck.title = "مكان التنفيذ غير كافٍ";
+    locationCheck.detail = "أضف موقعًا تفصيليًا بدل اسم المدينة فقط.";
+  }
   return [
     brands.length ? { id: "brands", tone: "danger", title: "علامات تجارية أو موديلات", detail: `تحتاج البنود ${brands.map((x) => x.no).join("، ")} إلى صياغة محايدة.`, itemNos: brands.map((x) => x.no) } : { id: "brands", tone: "success", title: "العلامات التجارية", detail: "لم تُكتشف علامات تجارية أو موديلات مقيدة." },
     duplicates.length ? { id: "duplicates", tone: "warning", title: "بنود مكررة", detail: duplicates.map(([a, b]) => `البندان ${a} و${b}`).join("، "), itemNos: duplicates.flat() } : { id: "duplicates", tone: "success", title: "التكرار", detail: "لا توجد بنود متطابقة." },
-    vagueLocation ? { id: "location", tone: "warning", title: "مكان التنفيذ غير كافٍ", detail: "أضف موقعًا تفصيليًا بدل اسم المدينة فقط." } : { id: "location", tone: "success", title: "مكان التنفيذ", detail: "مكان التنفيذ محدد بصورة كافية." },
+    locationCheck,
   ];
 }
 

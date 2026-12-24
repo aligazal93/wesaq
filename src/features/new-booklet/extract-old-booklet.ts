@@ -64,7 +64,7 @@ const numberedHeading = /^[0-9٠-٩۰-۹]+(?:\.[0-9٠-٩۰-۹]+)*\s*[-–—:)]\
 const sectionHeading = /^(?:القسم\s+(?:[0-9٠-٩۰-۹]+|الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|الحادي عشر|الثاني عشر)|section\s+\d+)(?:$|\s|[:：.\-–—])/i;
 const seventhSection = /^(?:القسم\s+(?:السابع|[7٧۷])|section\s+7)\s*[:：.\-–—]?\s*(?:نطاق العمل(?: المفصل)?|detailed scope of work|scope of work)?$/i;
 const standaloneScope = /^(?:نطاق (?:العمل|عمل المشروع)(?: المفصل)?|scope of work(?: for the project)?)$/i;
-const locationHeading = /^(?:مكان تنفيذ الأعمال|مكان التنفيذ|موقع تنفيذ الأعمال|موقع التنفيذ|project location|place of performance)(?:$|\s*[:：])/i;
+const locationHeading = /^(?:(?:مكان|موقع) تنفيذ\s*(?:الأعمال(?:\s*و\s*الخدمات)?|الخدمات)|مكان التنفيذ|موقع التنفيذ|project location|place of performance)(?:\s*[:：]|$)/i;
 const goalsHeading = /^(?:أهداف المشروع|أهداف المنافسة|project objectives)(?:$|\s*[:：])/i;
 const scopeSubheading = /^(?:نطاق عمل المشروع|برنامج العمل|جدول الكميات(?: والأسعار)?|وصف المشروع|المخرجات المطلوبة|مكان تنفيذ الأعمال|موقع التنفيذ)(?:$|\s*[:：])/;
 const outsideScope = /^(?:الملحقات|الملاحق|قائمة الوثائق المالية|خطاب تقديم العطاء|الشروط الخاصة|الأحكام العامة|متطلبات المحتوى المحلي|المواصفات الفنية|appendices|annexes)$/i;
@@ -139,21 +139,33 @@ function scopeSections(body: BookletBlock[]): ScopeSection[] {
   return content ? [{ id: crypto.randomUUID(), title: "نطاق العمل المفصل", content, status: "ready" }] : [];
 }
 
-function headingContent(blocks: BookletBlock[], label: RegExp) {
+function headingContent(blocks: BookletBlock[], label: RegExp, stopAt?: (block: BookletBlock) => boolean) {
   for (let index = 0; index < blocks.length; index += 1) {
     const block = blocks[index];
     const heading = headingText(block);
-    if (block.kind === "table" || block.kind === "quantities" || !label.test(heading)) continue;
+    if (block.kind === "table" || block.kind === "quantities" || /\.{2,}\s*[0-9٠-٩۰-۹]+\s*$/.test(block.text) || !label.test(heading)) continue;
     const inline = heading.replace(label, "").trim();
     if (inline) return inline;
     const values: string[] = [];
     for (const next of blocks.slice(index + 1)) {
-      if (startsSubsection(next) || next.kind === "quantities" || next.kind === "table") break;
+      if (startsSubsection(next) || stopAt?.(next) || next.kind === "quantities" || next.kind === "table") break;
       values.push(next.text);
     }
     if (values.length) return values.join("\n");
   }
   return "";
+}
+
+function findExecutionLocation(blocks: BookletBlock[], scopeBody = findScopeBody(blocks)) {
+  const read = (body: BookletBlock[]) => headingContent(body, locationHeading, (block) =>
+    locationHeading.test(headingText(block)) || /^التدريب ونقل المعرفة$/.test(headingText(block))
+    || /^\[\s*في\s*هذه\s*الفقرة/.test(block.text),
+  );
+  return read(scopeBody) || read(blocks);
+}
+
+export function extractExecutionLocation(document: { text: string; html: string }) {
+  return findExecutionLocation(withoutTableOfContents(bookletBlocks(document.text, document.html)));
 }
 
 function projectObjectives(body: BookletBlock[]) {
@@ -202,7 +214,7 @@ export function extractOldBooklet(fileName: string, document: { text: string; ht
   const projectName = read("اسم المنافسة|اسم المشروع|عنوان المنافسة|competition name|project name");
   const budget = readNonnegativeNumber(read("الميزانية التقديرية(?: بالريال)?|القيمة التقديرية(?: شاملة الضريبة)?|estimated budget|estimated value"));
   const explicitType = read("نوع العقد|نوع المنافسة|contract type");
-  const previousLocation = headingContent(scopeBody, locationHeading) || headingContent(blocks, locationHeading);
+  const previousLocation = findExecutionLocation(blocks, scopeBody);
   return {
     fileName, scope, previousLocation,
     project: {

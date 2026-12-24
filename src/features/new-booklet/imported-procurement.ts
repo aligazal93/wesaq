@@ -14,8 +14,14 @@ function removeBrands(text: string) {
   return brandModels.reduce((value, brand) => value.replace(brand, ""), text);
 }
 
+export const brandApprovalWarning = "الكراسة فيها أسماء شركات، تبي تكمل؟";
+
+export function containsProcurementBrand(value: string) {
+  return removeBrands(value) !== value;
+}
+
 export function hasProcurementBrand(row: QuantityItem) {
-  return [row.item, row.specifications].some((value) => removeBrands(value) !== value);
+  return [row.item, row.specifications].some(containsProcurementBrand);
 }
 
 export function neutralDescription(value: string) {

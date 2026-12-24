@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { SavedBooklet, SavedBookletStage, loadSavedBooklet, loadSavedBooklets, updateBooklet } from "./saved-booklets";
 import { evaluateLocalContent } from "./local-content-rules";
 import { readNonnegativeNumber } from "@/features/new-booklet/old-booklet-data";
+import { brandApprovalWarning, containsProcurementBrand, hasProcurementBrand, neutralDescription } from "@/features/new-booklet/imported-procurement";
+import { SuggestionPreview } from "@/features/new-booklet/suggestion-preview";
 const money=new Intl.NumberFormat("ar-SA",{maximumFractionDigits:0});
 const staff=[["أمل الشمري","خدمات","متاح","3"],["ماجد الشهري","أثاث ومستلزمات","متاح","3"],["عبدالله السالم","توريد تقني","متاح","4"],["هيفاء الزهراني","خدمات","في إجازة","1"],["تركي العنزي","توريد تقني","في إجازة","2"],["ريم الدوسري","توريد تقني","متاح","2"],["لمي الغامدي","أعمال","متاح","5"],["خالد المطيري","خدمات","متاح","6"]];
 function recommendedEmployee(booklet:SavedBooklet){const wanted=booklet.project.contractType==="توريد"?"توريد":booklet.project.contractType;return [...staff].filter(row=>row[2]==="متاح").sort((a,b)=>{const aFit=a[1].includes(wanted)?0:1;const bFit=b[1].includes(wanted)?0:1;return aFit-bFit||Number(a[3])-Number(b[3])})[0]?.[0]||staff[0][0]}
@@ -21,10 +23,14 @@ export function SavedWorkflow({id,stage}:{id:string;stage:SavedBookletStage}){
  const [analysisLoading,setAnalysisLoading]=useState(false);
  const [analysisError,setAnalysisError]=useState("");
  const [returnError,setReturnError]=useState("");
+ const [brandDraft,setBrandDraft]=useState<{id:string; after:string}|null>(null);
+ const [brandError,setBrandError]=useState("");
 
  useEffect(()=>{
   const saved=loadSavedBooklet(id);
   setBooklet(saved);
+  setBrandDraft(null);
+  setBrandError("");
   if(saved?.localContentDecision?.additionalPreference!==undefined)setAdditionalPreference(saved.localContentDecision.additionalPreference);
   setSelectedMechanismIds(saved?.localContentDecision?.selectedMechanismIds||saved?.localContentDecision?.mechanisms.filter(rule=>rule.status==="applies").map(rule=>rule.id)||[]);
   setCustomMechanism(saved?.localContentDecision?.customMechanism||"");
@@ -56,6 +62,38 @@ export function SavedWorkflow({id,stage}:{id:string;stage:SavedBookletStage}){
  const duplicate=stage==="pmo"?duplicateResult(booklet):null;
  const similarBooklet = duplicate && duplicate.score >= 0.2 ? duplicate.booklet : null;
  const recommended=recommendedEmployee(booklet);
+ const brandedRows = booklet.quantities
+  .map((row, index) => ({ row, no: index + 1 }))
+  .filter(({ row }) => hasProcurementBrand(row));
+ const selectedBrand = brandedRows.find(({ row }) => row.id === brandDraft?.id);
+
+ function saveNeutralDraft() {
+  if (!booklet || !brandDraft || !selectedBrand) return;
+  const [name, ...specifications] = brandDraft.after.split("\n");
+  const item = name.trim();
+  if (!item) {
+   setBrandError("أدخل اسم البند في السطر الأول.");
+   return;
+  }
+  const current = loadSavedBooklet(id);
+  if (!current || current.stage !== "procurement") {
+   setBrandError("تعذر حفظ التعديل. أعد فتح الكراسة وحاول مرة أخرى.");
+   return;
+  }
+  const quantities = current.quantities.map((row) => row.id === brandDraft.id
+   ? { ...row, item, specifications: specifications.join("\n").trim(), status: "confirmed" as const }
+   : row);
+  try {
+   const saved = updateBooklet(id, { quantities, workflowAnalysis: undefined });
+   if (!saved) throw new Error();
+   setBooklet(saved);
+   setBrandDraft(null);
+   setBrandError("");
+  } catch {
+   setBrandError("تعذر حفظ التعديل. حاول مرة أخرى.");
+  }
+ }
+
  function move(next:SavedBookletStage,path:string,extra:Partial<SavedBooklet>={}){const saved=updateBooklet(id,{stage:next,...extra});if(saved)setBooklet(saved);router.push(`/booklets/${id}/${path}`)}
  function acceptRate(){
   const analysis=booklet?.workflowAnalysis;
@@ -78,6 +116,7 @@ export function SavedWorkflow({id,stage}:{id:string;stage:SavedBookletStage}){
  function approveProcurement(){
   if(!booklet)return;
   if(!selectedMechanismIds.length&&!customMechanism.trim())return;
+  if(brandedRows.length && !window.confirm(brandApprovalWarning))return;
   const decidedAt=new Date().toISOString();
   const chosenMechanisms=localContent.mechanisms.filter(rule=>selectedMechanismIds.includes(rule.id));
   const annexes=[...localContent.annexes];
@@ -89,6 +128,26 @@ export function SavedWorkflow({id,stage}:{id:string;stage:SavedBookletStage}){
  }
  return <div className="saved-workflow"><div className="workflow-role"><i/><strong>دورك:</strong><span>{stage==="pmo"?"راجع الملخص وكشف التكرار، ثم وافق أو أعد مع تعليق.":stage==="assignment"?"اختر الموظف المناسب، وأسند له الكراسة.":stage==="procurement"?"اعتمد آلية المحتوى المحلي، وقرر الإرسال أو الإعادة.":"تابع الموافقات، ووافق أو أعد الكراسة مع تعليق."}</span></div><DynamicCase booklet={booklet} waiting={stage==="pmo"?"بانتظار: مكتب إدارة المشاريع (PMO)":stage==="assignment"?"بانتظار: مدير إدارة المشتريات":stage==="procurement"?"بانتظار: موظف المشتريات":stage==="authority"?"بانتظار: هيئة كفاءة الإنفاق والمشروعات الحكومية":"قيد المعالجة"}/>
  {booklet.reviewNote && (stage === "pmo" || stage === "procurement") && <section className="workflow-card"><h2>ملاحظات مدير المشروع</h2><p>{booklet.reviewNote}</p></section>}
+ {stage === "procurement" && brandedRows.length > 0 && <section className="quantity-card procurement-import-alert">
+  <h2>باقي علامات تجارية في البنود {brandedRows.map(({ no }) => no).join("، ")}</h2>
+  {brandedRows.map(({ row, no }) => <div key={row.id}>
+   <p>البند {no} · {row.item}</p>
+   <button className="button button-secondary" type="button" disabled={Boolean(selectedBrand)} onClick={() => {
+    const item = containsProcurementBrand(row.item) ? neutralDescription(row.item) : row.item;
+    const specs = containsProcurementBrand(row.specifications) ? neutralDescription(row.specifications) : row.specifications;
+    setBrandDraft({ id: row.id, after: `${item}\n${specs}`.trimEnd() });
+   }}>صياغة محايدة</button>
+  </div>)}
+ </section>}
+ {stage === "procurement" && selectedBrand && brandDraft && <>
+  <SuggestionPreview title={`صياغة محايدة للبند ${selectedBrand.no}`}
+   before={[selectedBrand.row.item, selectedBrand.row.specifications].filter(Boolean).join("\n")}
+   after={brandDraft.after}
+   onEdit={(after) => { setBrandDraft({ ...brandDraft, after }); setBrandError(""); }}
+   onAccept={saveNeutralDraft}
+   onDiscard={() => { setBrandDraft(null); setBrandError(""); }} />
+  {brandError && <p role="alert">{brandError}</p>}
+ </>}
  {stage === "pmo" && <>
   {similarBooklet && <SimilarBookletAlert booklet={similarBooklet} />}
   <div className="pmo-review-layout">

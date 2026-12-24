@@ -73,6 +73,7 @@ function updateOriginalDocumentXml(xml: string, body: ExportBody, annexes: strin
     if (headerIndex < 0) return tableXml;
     const headers = (rows[headerIndex].match(/<w:tc\b[\s\S]*?<\/w:tc>/g) || []).map(xmlText);
     const descriptionIndex = headers.findIndex((header) => /البند|الوصف|المواصفات/.test(header));
+    const specificationsIndex = headers.findIndex((header) => /^(?:المواصفات(?: الفنية)?)$/.test(header.trim()));
     const listedIndex = headers.findIndex((header) => /القائمة الإلزامية|منتج.*إلزام/.test(header));
     const codeIndex = headers.findIndex((header) => /الرمز|الكود/.test(header));
     if (descriptionIndex < 0) return tableXml;
@@ -85,6 +86,7 @@ function updateOriginalDocumentXml(xml: string, body: ExportBody, annexes: strin
       return rowXml.replace(/<w:tc\b[\s\S]*?<\/w:tc>/g, (cellXml) => {
         const index = cellCursor++;
         if (index === descriptionIndex) return replaceCellText(cellXml, item.description);
+        if (index === specificationsIndex && item.specifications !== undefined) return replaceCellText(cellXml, item.specifications);
         if (index === listedIndex) return replaceCellText(cellXml, item.listed ? item.officialName || "نعم" : "لا");
         if (index === codeIndex) return replaceCellText(cellXml, item.code || "");
         return cellXml;
@@ -167,7 +169,7 @@ export async function POST(request: Request) {
     new Paragraph({ heading: HeadingLevel.HEADING_1, alignment: AlignmentType.RIGHT, children: [new TextRun("جدول الكميات")]}),
     new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [
       new TableRow({ tableHeader: true, children: [cell("الرقم", true), cell("الوصف", true), cell("الوحدة", true), cell("الكمية", true), cell("منتج من القائمة الإلزامية", true), cell("الرمز", true)] }),
-      ...body.analysis.items.map((item) => new TableRow({ children: [cell(String(item.no)), cell(item.description), cell(item.unit), cell(String(item.qty)), cell(item.listed ? item.officialName || "نعم" : "لا"), cell(item.code || "—")] })),
+      ...body.analysis.items.map((item) => new TableRow({ children: [cell(String(item.no)), cell([item.description, item.specifications].filter(Boolean).join(" — ")), cell(item.unit), cell(String(item.qty)), cell(item.listed ? item.officialName || "نعم" : "لا"), cell(item.code || "—")] })),
     ] }),
     new Paragraph({ heading: HeadingLevel.HEADING_1, alignment: AlignmentType.RIGHT, children: [new TextRun("القسم الحادي عشر: ملاحق المحتوى المحلي")] }),
     ...annexes.map((name) => new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun(`• ${name}`)] })),
