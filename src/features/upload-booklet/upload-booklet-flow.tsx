@@ -1,14 +1,17 @@
 "use client";
 
-import { ChangeEvent, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { evaluateUploadMechanisms, procurementChecks, requiresAuthorityReferral } from "./rules";
 import { UploadedBookletAnalysis } from "./types";
 import { downloadBlob, saveFinalFile, saveUploadedRecord } from "./uploaded-records";
 import { brandApprovalWarning, containsProcurementBrand, neutralDescription } from "@/features/new-booklet/imported-procurement";
+import { SuggestionPreview } from "@/features/new-booklet/suggestion-preview";
 
 const steps = ["رفع الملف", "البيانات", "جدول الكميات", "الفحوصات", "الآليات", "اعتماد المدير", "النسخة النهائية"];
 const money = new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 0 });
+type ItemText = Pick<UploadedBookletAnalysis["items"][number], "description" | "specifications">;
+type NeutralProposal = { no: number; before: ItemText; after: ItemText };
 
 export function UploadBookletFlow() {
   const router = useRouter();
@@ -24,6 +27,9 @@ export function UploadBookletFlow() {
   const [emailSent, setEmailSent] = useState(false);
   const [emailRecipient, setEmailRecipient] = useState("procurement@example.test");
   const [emailSubject, setEmailSubject] = useState("");
+  const [proposals, setProposals] = useState<NeutralProposal[]>([]);
+  const [revisions, setRevisions] = useState<Record<number, ItemText[]>>({});
+  const proposal = proposals[0];
 
   const checks = useMemo(() => analysis ? procurementChecks(analysis) : [], [analysis]);
   const mechanisms = useMemo(() => analysis ? evaluateUploadMechanisms(analysis) : [], [analysis]);
@@ -38,7 +44,7 @@ export function UploadBookletFlow() {
       const contentType = response.headers.get("content-type") || "";
       const data = contentType.includes("application/json") ? await response.json() : { error: response.ok ? "استجابة غير متوقعة من الخادم." : "حدث خطأ داخلي أثناء قراءة الملف. أعد المحاولة أو شغّل الخادم من جديد." };
       if (!response.ok) throw new Error(data.error || "تعذر تحليل الملف.");
-      setAnalysis(data); setStep(1);
+      setAnalysis(data); setProposals([]); setRevisions({}); setStep(1);
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحليل الملف."); }
     finally { setLoading(false); }
   }
@@ -47,7 +53,7 @@ export function UploadBookletFlow() {
     setAnalysis((current) => current ? { ...current, items: current.items.map((item, i) => i === index ? { ...item, [key]: key === "qty" ? Number(value) : value, ...(key === "code" ? { listed: Boolean(value) } : {}) } : item) } : current);
   }
 
-  function neutralize(itemNo: number) {
+  function reviewNeutralWording(itemNos: number[]) {
     const neutralizeText = (value: string) => {
       if (!containsProcurementBrand(value)) return value;
       const rewritten = value
@@ -59,11 +65,45 @@ export function UploadBookletFlow() {
       .replace(/Fluke Versiv DSX-8000/gi, "جهاز تحليل واعتماد الكابلات");
       return containsProcurementBrand(rewritten) ? neutralDescription(rewritten) || rewritten : rewritten;
     };
-    setAnalysis((current) => current ? { ...current, items: current.items.map((item) => item.no === itemNo ? {
-      ...item,
-      description: neutralizeText(item.description),
-      specifications: item.specifications === undefined ? undefined : neutralizeText(item.specifications),
-    } : item) } : current);
+    setProposals((analysis?.items ?? []).filter((item) => itemNos.includes(item.no)).map(({ no, description, specifications }) => ({
+      no,
+      before: { description, specifications },
+      after: {
+        description: neutralizeText(description),
+        specifications: specifications === undefined ? undefined : neutralizeText(specifications),
+      },
+    })));
+  }
+
+  function editProposal(text: Partial<ItemText>) {
+    setProposals(([first, ...rest]) => first ? [{ ...first, after: { ...first.after, ...text } }, ...rest] : []);
+  }
+
+  function replaceItemText(no: number, text: ItemText) {
+    setAnalysis((current) => current ? {
+      ...current, items: current.items.map((item) => item.no === no ? { ...item, ...text } : item),
+    } : current);
+  }
+
+  function nextProposal() {
+    setProposals((current) => current.slice(1));
+  }
+
+  function acceptProposal() {
+    if (!proposal || !proposal.after.description.trim()) return;
+    const { no, before, after } = proposal;
+    if (before.description !== after.description || before.specifications !== after.specifications) {
+      replaceItemText(no, after);
+      setRevisions((current) => ({ ...current, [no]: [...(current[no] ?? []), before] }));
+    }
+    nextProposal();
+  }
+
+  function undoNeutralWording(no: number) {
+    const history = revisions[no];
+    if (!history?.length) return;
+    replaceItemText(no, history[history.length - 1]);
+    setRevisions((current) => ({ ...current, [no]: current[no].slice(0, -1) }));
   }
 
   function mergeDuplicate() {
@@ -124,9 +164,23 @@ export function UploadBookletFlow() {
 
     {analysis && step === 1 && <section className="upload-card"><header><div><span className="upload-kicker">تم الاستخراج · {analysis.extractionMode === "ai" ? "ذكاء اصطناعي" : analysis.extractionMode === "sample" ? "بيانات اختبار موثقة" : "استخراج محلي"}</span><h1>راجع بيانات المنافسة</h1><p>أكمل البيانات السرية أو غير الموجودة قبل متابعة الفحص.</p></div><span className="file-pill">{analysis.sourceName}</span></header><div className="upload-form-grid"><label><span>اسم المشروع</span><input value={analysis.name} onChange={(e) => setAnalysis({ ...analysis, name: e.target.value })}/></label><label><span>الجهة</span><input value={analysis.entity} onChange={(e) => setAnalysis({ ...analysis, entity: e.target.value })}/></label><label><span>مدة العقد (شهر)</span><input min="0" type="number" value={analysis.durationMonths || ""} onChange={(e) => setAnalysis({ ...analysis, durationMonths: Number(e.target.value) })}/></label><label><span>نوع العقد *</span><select value={analysis.contractType} onChange={(e) => setAnalysis({ ...analysis, contractType: e.target.value as UploadedBookletAnalysis["contractType"] })}><option value="">اختر النوع</option><option>توريد</option><option>خدمات</option><option>أعمال</option></select></label><label className="wide"><span>مكان التنفيذ</span><input value={analysis.location} onChange={(e) => setAnalysis({ ...analysis, location: e.target.value })}/></label><label><span>القيمة التقديرية شاملة الضريبة (سرية) *</span><input inputMode="numeric" type="number" value={analysis.estimatedValue || ""} onChange={(e) => setAnalysis({ ...analysis, estimatedValue: Number(e.target.value) })}/></label></div><div className="upload-actions"><button className="button button-secondary" onClick={() => setStep(0)}>السابق</button><button className="button button-primary" disabled={!analysis.contractType || !analysis.estimatedValue} onClick={() => setStep(2)}>مراجعة {analysis.items.length} بندًا</button></div></section>}
 
-    {analysis && step === 2 && <section className="upload-card"><header><div><span className="upload-kicker">جدول قابل للتعديل</span><h1>راجع البنود والمطابقة</h1><p>صحح الوصف والوحدة والكمية، ثم راجع نتيجة القائمة الإلزامية.</p></div><strong>{analysis.items.filter((x) => x.listed).length} مطابق من {analysis.items.length}</strong></header><div className="upload-table-wrap"><table className="upload-table"><thead><tr><th>#</th><th>الوصف</th><th>الوحدة</th><th>الكمية</th><th>المنتج الرسمي</th><th>الرمز</th></tr></thead><tbody>{analysis.items.map((item, index) => <tr key={item.no}><td>{item.no}</td><td><textarea dir="ltr" value={item.description} onChange={(e) => updateItem(index, "description", e.target.value)}/>{item.specifications !== undefined && <textarea aria-label="المواصفات" value={item.specifications} onChange={(e) => updateItem(index, "specifications", e.target.value)}/>}</td><td><input value={item.unit} onChange={(e) => updateItem(index, "unit", e.target.value)}/></td><td><input min="0" type="number" value={item.qty} onChange={(e) => updateItem(index, "qty", e.target.value)}/></td><td><input value={item.officialName} placeholder="غير مدرج" onChange={(e) => updateItem(index, "officialName", e.target.value)}/></td><td><input className="code-input" value={item.code} placeholder="—" onChange={(e) => updateItem(index, "code", e.target.value)}/></td></tr>)}</tbody></table></div><div className="upload-actions"><button className="button button-secondary" onClick={() => setStep(1)}>السابق</button><button className="button button-primary" onClick={() => setStep(3)}>تشغيل فحوصات المشتريات</button></div></section>}
+    {analysis && step === 2 && <section className="upload-card"><header><div><span className="upload-kicker">جدول قابل للتعديل</span><h1>راجع البنود والمطابقة</h1><p>صحح الوصف والوحدة والكمية، ثم راجع نتيجة القائمة الإلزامية.</p></div><strong>{analysis.items.filter((x) => x.listed).length} مطابق من {analysis.items.length}</strong></header><div className="upload-table-wrap"><table className="upload-table"><thead><tr><th>#</th><th>الوصف</th><th>الوحدة</th><th>الكمية</th><th>المنتج الرسمي</th><th>الرمز</th></tr></thead><tbody>{analysis.items.map((item, index) => <tr key={item.no}><td>{item.no}</td><td><textarea dir="ltr" value={item.description} onChange={(e) => updateItem(index, "description", e.target.value)}/>{item.specifications !== undefined && <textarea aria-label="المواصفات" value={item.specifications} onChange={(e) => updateItem(index, "specifications", e.target.value)}/>}{Boolean(revisions[item.no]?.length) && <div className="quantity-row-actions"><small className="imported-price">✎ عُدّل</small><button type="button" onClick={() => undoNeutralWording(item.no)}>تراجع</button></div>}</td><td><input value={item.unit} onChange={(e) => updateItem(index, "unit", e.target.value)}/></td><td><input min="0" type="number" value={item.qty} onChange={(e) => updateItem(index, "qty", e.target.value)}/></td><td><input value={item.officialName} placeholder="غير مدرج" onChange={(e) => updateItem(index, "officialName", e.target.value)}/></td><td><input className="code-input" value={item.code} placeholder="—" onChange={(e) => updateItem(index, "code", e.target.value)}/></td></tr>)}</tbody></table></div><div className="upload-actions"><button className="button button-secondary" onClick={() => setStep(1)}>السابق</button><button className="button button-primary" onClick={() => setStep(3)}>تشغيل فحوصات المشتريات</button></div></section>}
 
-    {analysis && step === 3 && <section className="upload-card"><header><div><span className="upload-kicker">فحص آلي قابل للمراجعة</span><h1>فحوصات المشتريات</h1><p>التنبيهات لا تعدل الكراسة قبل موافقتك.</p></div></header><div className="check-grid">{checks.map((check) => <article className={`check-result ${check.tone}`} key={check.id}><i>{check.tone === "success" ? "✓" : "!"}</i><div><strong>{check.title}</strong><p>{check.detail}</p>{check.id === "brands" && check.itemNos?.length ? <button onClick={() => check.itemNos?.forEach(neutralize)}>صياغة محايدة</button> : null}{check.id === "duplicates" && check.itemNos?.length ? <button onClick={mergeDuplicate}>دمج البندين</button> : null}</div></article>)}</div><div className="upload-actions"><button className="button button-secondary" onClick={() => setStep(2)}>العودة للبنود</button><button className="button button-primary" onClick={continueToMechanisms}>تحديد الآليات</button></div></section>}
+    {analysis && step === 3 && <section className="upload-card"><header><div><span className="upload-kicker">فحص آلي قابل للمراجعة</span><h1>فحوصات المشتريات</h1><p>التنبيهات لا تعدل الكراسة قبل موافقتك.</p></div></header><div className="check-grid">{checks.map((check) => <article className={`check-result ${check.tone}`} key={check.id}><i>{check.tone === "success" ? "✓" : "!"}</i><div><strong>{check.title}</strong><p>{check.detail}</p>{check.id === "brands" && check.itemNos?.length ? <button disabled={Boolean(proposal)} onClick={() => reviewNeutralWording(check.itemNos ?? [])}>صياغة محايدة</button> : null}{check.id === "duplicates" && check.itemNos?.length ? <button disabled={Boolean(proposal)} onClick={mergeDuplicate}>دمج البندين</button> : null}</div></article>)}</div>
+      {proposal && <SuggestionPreview
+        key={proposal.no}
+        title={`صياغة محايدة للبند ${proposal.no}`}
+        before={[proposal.before.description, proposal.before.specifications].filter(Boolean).join("\n")}
+        after={proposal.after.description}
+        onEdit={(description) => editProposal({ description })}
+        specifications={proposal.after.specifications === undefined ? undefined : {
+          value: proposal.after.specifications,
+          onEdit: (specifications) => editProposal({ specifications }),
+        }}
+        onAccept={acceptProposal}
+        onDiscard={nextProposal}
+      />}
+      <div className="upload-actions"><button className="button button-secondary" onClick={() => { setProposals([]); setStep(2); }}>العودة للبنود</button><button className="button button-primary" disabled={Boolean(proposal)} onClick={continueToMechanisms}>تحديد الآليات</button></div></section>}
 
     {analysis && step === 4 && <section className="upload-card"><header><div><span className="upload-kicker">محرك قواعد ثابت</span><h1>آليات المحتوى المحلي</h1><p>راجع السبب والمرجع، ثم اختر الآليات التي سترسلها لمدير المشتريات.</p></div><strong>{money.format(analysis.estimatedValue)} ريال شامل الضريبة</strong></header>{requiresAuthority && <div className="authority-box"><strong>تتطلب الكراسة مسار الهيئة</strong><p>القيمة 25 مليون ريال أو أكثر شاملة الضريبة؛ تُحال الكراسة للهيئة مهما كان نوع العقد، ويجب تسجيل إفادتها قبل الإرسال للمدير.</p>{!authoritySent ? <button className="button button-secondary" onClick={() => setAuthoritySent(true)}>إحالة للهيئة (محاكاة)</button> : <label><span>إفادة الهيئة</span><textarea value={authorityResponse} onChange={(e) => setAuthorityResponse(e.target.value)} placeholder="سجل إفادة الهيئة أو قرارها…"/></label>}</div>}<div className="mechanisms-list">{mechanisms.map((item) => { const checked = selectedIds.includes(item.id); const decisionLabel = item.id === "additional" ? "تحددها اللجنة" : "تحددها الهيئة"; return <article className={`${item.status} ${checked ? "selected" : ""}`} key={item.id} onClick={() => item.status !== "not-applies" && setSelectedIds((ids) => checked ? ids.filter((id) => id !== item.id) : [...ids.filter((id) => !(item.id === "weight" && id === "minimum") && !(item.id === "minimum" && id === "weight")), item.id])}><i>{checked ? "✓" : item.status === "not-applies" ? "—" : "+"}</i><div><strong>{item.label}</strong><p>{item.reason}</p><small>{item.reference}</small></div><span>{item.status === "applies" ? "تنطبق" : item.status === "decision" ? decisionLabel : "لا تنطبق"}</span></article>})}</div><div className="upload-actions"><button className="button button-secondary" onClick={() => setStep(3)}>السابق</button><button className="button button-primary" disabled={!selectedIds.length || (requiresAuthority && (!authoritySent || !authorityResponse.trim()))} onClick={() => setStep(5)}>إرسال لمدير المشتريات</button></div></section>}
 
