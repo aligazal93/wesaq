@@ -57,9 +57,70 @@ export type SavedBooklet = {
   approvalStep?: number;
 };
 
+// A built-in record keeps the demo usable on a fresh browser or another device.
+// A locally updated copy with the same id takes precedence so the workflow can
+// still be tested from end to end.
+export const TEST_BOOKLET: SavedBooklet = {
+  id: "TEST-BOOKLET-001",
+  createdAt: "2026-01-01T08:00:00.000Z",
+  updatedAt: "2026-01-01T08:00:00.000Z",
+  stage: "pmo",
+  project: {
+    projectName: "كراسة اختبار النظام",
+    department: "إدارة المشتريات",
+    estimatedBudget: "1250000",
+    duration: "12 شهرًا",
+    contractType: "توريد",
+    expectedStartDate: "2026-01-15",
+    location: "الرياض",
+    needDescription: "توريد وتركيب أجهزة حاسب وملحقاتها لاختبار دورة إعداد ومراجعة الكراسة.",
+    isDivisible: "نعم",
+    etimadNumber: "TEST-001",
+    sector: "تقنية المعلومات",
+    specialistNotes: "بيانات اختبار ثابتة مضمّنة في النظام.",
+    epmosProjectId: "EPMOS-TEST-001",
+    epmosProgram: "التحول الرقمي",
+    epmosPortfolio: "المشاريع التقنية",
+    epmosClassification: "تشغيلي",
+  },
+  answers: [
+    { question: "ما الهدف من المشروع؟", value: "تجهيز بيئة العمل بالأجهزة التقنية اللازمة." },
+    { question: "أين سيتم التنفيذ؟", value: "المقر الرئيسي في الرياض." },
+  ],
+  quantities: [
+    { id: "test-item-1", item: "حاسب محمول", quantity: "20", unit: "جهاز", specifications: "ذاكرة 16GB وسعة تخزين SSD 512GB أو ما يعادلها", source: "بيانات الاختبار", status: "confirmed", mandatoryStatus: "not-listed" },
+    { id: "test-item-2", item: "شاشة مكتبية", quantity: "20", unit: "شاشة", specifications: "مقاس 27 بوصة ودقة QHD أو ما يعادلها", source: "بيانات الاختبار", status: "confirmed", mandatoryStatus: "not-listed" },
+  ],
+  scope: {
+    sections: [
+      { id: "test-scope-1", title: "نطاق العمل", content: "توريد الأجهزة ونقلها وتركيبها واختبارها في موقع الجهة.", status: "ready" },
+      { id: "test-scope-2", title: "التسليم والضمان", content: "التسليم خلال 30 يومًا مع ضمان لمدة ثلاث سنوات.", status: "ready" },
+    ],
+    checks: ["بيانات المشروع مكتملة", "جدول الكميات متوفر"],
+    warnings: [],
+    mode: "rules",
+    note: "نطاق تجريبي ثابت لاختبار مسار الكراسة.",
+  },
+  cost: {
+    items: [
+      { id: "test-item-1", item: "حاسب محمول", quantity: 20, unit: "جهاز", unitPrice: 50000, confidence: "medium", basis: "سعر اختباري" },
+      { id: "test-item-2", item: "شاشة مكتبية", quantity: 20, unit: "شاشة", unitPrice: 12500, confidence: "medium", basis: "سعر اختباري" },
+    ],
+    mode: "manual",
+    note: "أسعار افتراضية لأغراض الاختبار فقط.",
+  },
+  total: 1250000,
+  reviewNote: "كراسة ثابتة لاختبار جميع مراحل النظام.",
+  history: [{ stage: "pmo", enteredAt: "2026-01-01T08:00:00.000Z" }],
+  returnCount: 0,
+};
+
 export function loadSavedBooklets(): SavedBooklet[] {
   if (typeof window === "undefined") return [];
-  try { return JSON.parse(localStorage.getItem(SAVED_BOOKLETS_KEY) || "[]") as SavedBooklet[]; } catch { return []; }
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_BOOKLETS_KEY) || "[]") as SavedBooklet[];
+    return saved.some((row) => row.id === TEST_BOOKLET.id) ? saved : [TEST_BOOKLET, ...saved];
+  } catch { return [TEST_BOOKLET]; }
 }
 export function loadSavedBooklet(id: string) { return loadSavedBooklets().find((row) => row.id === id) || null; }
 export function saveBooklet(booklet: SavedBooklet) {
