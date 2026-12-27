@@ -5,7 +5,7 @@ import { ScopeResult } from "@/features/new-booklet/scope-data";
 import { LocalContentDecision } from "./local-content-rules";
 
 export const SAVED_BOOKLETS_KEY = "wesaq:saved-booklets";
-export type SavedBookletStage = "pmo" | "assignment" | "procurement" | "authority" | "returned" | "approved";
+export type SavedBookletStage = "project" | "pmo" | "assignment" | "procurement" | "authority" | "returned" | "approved";
 
 export type WorkflowCheck = {
   label: string;
@@ -64,7 +64,7 @@ export const TEST_BOOKLET: SavedBooklet = {
   id: "TEST-BOOKLET-001",
   createdAt: "2026-01-01T08:00:00.000Z",
   updatedAt: "2026-01-01T08:00:00.000Z",
-  stage: "pmo",
+  stage: "project",
   project: {
     projectName: "كراسة اختبار النظام",
     department: "إدارة المشتريات",
@@ -111,7 +111,7 @@ export const TEST_BOOKLET: SavedBooklet = {
   },
   total: 1250000,
   reviewNote: "كراسة ثابتة لاختبار جميع مراحل النظام.",
-  history: [{ stage: "pmo", enteredAt: "2026-01-01T08:00:00.000Z" }],
+  history: [{ stage: "project", enteredAt: "2026-01-01T08:00:00.000Z" }],
   returnCount: 0,
 };
 
@@ -119,7 +119,7 @@ export function loadSavedBooklets(): SavedBooklet[] {
   if (typeof window === "undefined") return [];
   try {
     const saved = JSON.parse(localStorage.getItem(SAVED_BOOKLETS_KEY) || "[]") as SavedBooklet[];
-    return saved.some((row) => row.id === TEST_BOOKLET.id) ? saved : [TEST_BOOKLET, ...saved];
+    return saved.some((row) => row.id === TEST_BOOKLET.id) ? saved.map((row) => row.id === TEST_BOOKLET.id && row.stage === "pmo" && row.updatedAt === TEST_BOOKLET.updatedAt ? TEST_BOOKLET : row) : [TEST_BOOKLET, ...saved];
   } catch { return [TEST_BOOKLET]; }
 }
 export function loadSavedBooklet(id: string) { return loadSavedBooklets().find((row) => row.id === id) || null; }

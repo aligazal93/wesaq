@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { loadSavedBooklet, type SavedBookletStage } from "@/features/booklets/saved-booklets";
 
 const stagePaths: Record<SavedBookletStage, string> = {
+  project: "file",
   pmo: "review",
   assignment: "assignment",
   procurement: "procurement",

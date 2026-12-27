@@ -8,6 +8,7 @@ import { emptyProjectDraft, loadProjectDraft, ProjectDraft } from "@/features/ne
 
 const money = new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 0 });
 const stageLabels: Record<SavedBookletStage, string> = {
+  project: "لدى مدير المشروع",
   pmo: "لدى مكتب المشاريع",
   assignment: "بانتظار الإسناد",
   procurement: "مراجعة المشتريات",
@@ -16,7 +17,7 @@ const stageLabels: Record<SavedBookletStage, string> = {
   approved: "معتمدة",
 };
 const stagePaths: Record<SavedBookletStage, string> = {
-  pmo: "review", assignment: "assignment", procurement: "procurement",
+  project: "file", pmo: "review", assignment: "assignment", procurement: "procurement",
   authority: "approvals", returned: "file", approved: "tracking",
 };
 
@@ -49,7 +50,7 @@ export function Dashboard() {
   const hasDraft = loaded && hasDraftData(draft);
   const stats = useMemo(() => {
     const inProgress = booklets.filter((item) => ["pmo", "assignment", "procurement", "authority"].includes(item.stage)).length;
-    const returned = booklets.filter((item) => item.stage === "returned").length;
+    const returned = booklets.filter((item) => item.stage === "returned" || item.stage === "project").length;
     const approved = booklets.filter((item) => item.stage === "approved").length;
     return [
       { label: "إجمالي الكراسات", value: booklets.length + (hasDraft ? 1 : 0), tone: "primary" },

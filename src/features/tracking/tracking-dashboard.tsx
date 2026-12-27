@@ -6,6 +6,7 @@ import { loadSavedBooklets, type SavedBooklet, type SavedBookletStage } from "@/
 import { downloadBlob, loadFinalFile, loadUploadedRecords, type UploadedBookletRecord } from "@/features/upload-booklet/uploaded-records";
 
 const stageDefinitions: Array<{ stage: SavedBookletStage; label: string }> = [
+  { stage: "project", label: "لدى مدير المشروع" },
   { stage: "pmo", label: "لدى PMO" },
   { stage: "assignment", label: "التوجيه والإسناد" },
   { stage: "procurement", label: "مراجعة موظف المشتريات" },

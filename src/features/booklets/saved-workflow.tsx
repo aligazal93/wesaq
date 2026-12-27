@@ -28,6 +28,10 @@ export function SavedWorkflow({id,stage}:{id:string;stage:SavedBookletStage}){
 
  useEffect(()=>{
   const saved=loadSavedBooklet(id);
+  if (saved?.stage === "project") {
+    router.replace(`/booklets/${encodeURIComponent(id)}/file`);
+    return;
+  }
   setBooklet(saved);
   setBrandDraft(null);
   setBrandError("");
