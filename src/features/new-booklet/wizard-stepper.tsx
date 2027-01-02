@@ -1,3 +1,6 @@
+import Link from "next/link";
+
+const paths = ["details", "questions", "quantities", "scope", "library", "cost", "booklet", "review"];
 const steps = [
   "بيانات المشروع",
   "أسئلة المساعد",
@@ -16,9 +19,9 @@ export function WizardStepper({ currentStep }: { currentStep: number }) {
         const stepNumber = index + 1;
         const state = stepNumber < currentStep ? "complete" : stepNumber === currentStep ? "current" : "";
         return (
-          <li className={state} key={step}>
+          <li aria-current={state === "current" ? "step" : undefined} className={state} key={step}>
             <span className="step-number">{stepNumber < currentStep ? "✓" : stepNumber}</span>
-            <span>{step}</span>
+            {state === "complete" ? <Link href={`/new-booklet/${paths[index]}`}>{step}</Link> : <span>{step}</span>}
           </li>
         );
       })}

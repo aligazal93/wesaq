@@ -1,5 +1,6 @@
 "use client";
 
+import { Impact } from "./impact";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -70,6 +71,8 @@ export function Dashboard() {
     <section className="stats-grid" aria-label="ملخص الكراسات">
       {stats.map((stat) => <article className="stat-card" key={stat.label}><span>{stat.label}</span><strong className={`tone-${stat.tone}`}>{loaded ? money.format(stat.value) : "—"}</strong></article>)}
     </section>
+
+    {loaded && <Impact count={booklets.length} />}
 
     <section className="ai-banner">
       <Image alt="" className="brand-orb" height={398} src="/assets/figma/brand-orb.svg" width={450}/>

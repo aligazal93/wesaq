@@ -188,6 +188,9 @@ function DynamicCase({booklet,waiting}:{booklet:SavedBooklet;waiting:string}){co
 function SmartSummary({booklet}:{booklet:SavedBooklet}){return <aside className="smart-summary-card"><header><span>✦ أعدّه المساعد</span><h2>الملخص الذكي</h2></header><p>{booklet.scope.sections.length} أقسام جاهزة للمراجعة</p><dl><div><dt>الهدف</dt><dd>{booklet.project.needDescription}</dd></div><div><dt>النوع والقيمة</dt><dd>{booklet.project.contractType} · {money.format(booklet.total)} ريال</dd></div><div><dt>المدة والموقع</dt><dd>{booklet.project.duration||"غير محددة"} · {booklet.project.location||"غير محدد"}</dd></div><div><dt>جدول الكميات</dt><dd>{booklet.quantities.length} بندًا</dd></div></dl><h3>الفحص التلقائي</h3><ul><li>✓ الأقسام الأساسية موجودة</li><li>✓ بيانات الكميات محفوظة</li>{booklet.scope.warnings.map(w=><li className="warn" key={w}>! {w}</li>)}</ul></aside>}
 function AuthorityView({analysisError,analysisLoading,booklet,onAccept,onApproveStep,onRetry}:{analysisError:string;analysisLoading:boolean;booklet:SavedBooklet;onAccept:()=>void;onApproveStep:()=>void;onRetry:()=>void}){
  const analysis=booklet.workflowAnalysis;
+ const priority = {missing: 0, warning: 1, passed: 2};
+ const labels = {missing: "عالية • استكمال مطلوب", warning: "متوسطة • مراجعة", passed: "مجتاز"};
+ const ordered = analysis?.checks.slice().sort((a,b) => priority[a.status] - priority[b.status]);
  const approvalStep=booklet.approvalStep||0;
  const approvalLabels=["رئيس الإدارة","رئيس القطاع","المدير التنفيذي"];
  const [discussionOpen,setDiscussionOpen]=useState(false);
@@ -201,7 +204,14 @@ function AuthorityView({analysisError,analysisLoading,booklet,onAccept,onApprove
    <section className="workflow-card authority-file">
     <h2>ملف الإرسال للهيئة</h2>
     <p>{analysis?.summary||"يجري تحليل بيانات الكراسة المدخلة…"}</p>
-    <ul className="check-list">{analysis?.checks.map((check)=><li className={`analysis-check-${check.status}`} key={check.label}><strong>{check.label}</strong><span>{check.detail}</span></li>)}</ul>
+    <ul className="check-list">{ordered?.map((check)=><li className={`analysis-check-${check.status}`} key={check.label}><strong>{labels[check.status]} • {check.label}</strong><span>{check.detail}</span></li>)}</ul>
+    {analysis?.recommendations?.length ? <>
+      <h3>توصيات المراجعة</h3>
+      <ol className="authority-risks">{analysis.recommendations.slice().sort((a,b) => {
+        const rank = (text:string) => priority[ordered?.find(c => text.includes(c.label))?.status ?? "passed"];
+        return rank(a) - rank(b);
+      }).map((item,i) => <li key={i}>{item}</li>)}</ol>
+    </> : null}
     <h3>المرفقات المستخرجة من الكراسة</h3>
     <div className="attachment"><strong>ملف الكراسة ({booklet.id}).pdf</strong><span>{booklet.scope.sections.length} أقسام</span></div>
     <div className="attachment"><strong>جدول الكميات.csv</strong><span>{booklet.quantities.length} بند</span></div>
